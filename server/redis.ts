@@ -1,4 +1,4 @@
-import type { PriceGrid, Trip, Watch } from "../shared/types.ts";
+import type { Planner, PriceGrid, Trip, Watch } from "../shared/types.ts";
 import { upgradeTrip, type Store } from "./db.ts";
 
 /**
@@ -6,8 +6,8 @@ import { upgradeTrip, type Store } from "./db.ts";
  * (where the filesystem doesn't persist). Vercel's Upstash integration sets
  * KV_REST_API_URL / KV_REST_API_TOKEN; plain Upstash uses the UPSTASH_* names.
  *
- * Layout: hashes "tw:trips", "tw:watches" and "tw:grids" (id → JSON), and
- * "tw:cache:<key>" strings holding { value, savedAt }.
+ * Layout: hashes "tw:trips", "tw:watches" and "tw:grids" (id → JSON),
+ * the "tw:planner" string (JSON), and "tw:cache:<key>" strings holding { value, savedAt }.
  */
 
 export interface RedisConfig {
@@ -24,6 +24,7 @@ export function redisConfigFromEnv(env = process.env): RedisConfig | null {
 const TRIPS = "tw:trips";
 const WATCHES = "tw:watches";
 const GRIDS = "tw:grids";
+const PLANNER = "tw:planner";
 
 export class RedisStore implements Store {
   constructor(
@@ -105,6 +106,16 @@ export class RedisStore implements Store {
 
   async removeGrid(id: string) {
     return (await this.command<number>("HDEL", GRIDS, id)) > 0;
+  }
+
+  async getPlanner() {
+    const raw = await this.command<string | null>("GET", PLANNER);
+    return raw ? (JSON.parse(raw) as Planner) : undefined;
+  }
+
+  async savePlanner(planner: Planner) {
+    await this.command("SET", PLANNER, JSON.stringify(planner));
+    return planner;
   }
 
   async getCache(key: string) {

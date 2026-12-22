@@ -23,6 +23,7 @@ export function ItemModal({ trip, item, actions, onClose }: { trip: Trip; item: 
     cost: String(item?.cost.amount ?? ""),
     confirmation: item?.confirmation ?? "",
     bookingUrl: item?.bookingUrl ?? "",
+    cancelBy: item?.cancelBy ?? "",
     notes: item?.notes ?? "",
   });
   const [error, setError] = useState("");
@@ -98,6 +99,10 @@ export function ItemModal({ trip, item, actions, onClose }: { trip: Trip; item: 
         <label>
           Booking link
           <input type="url" value={form.bookingUrl} onChange={(e) => set("bookingUrl", e.target.value)} placeholder="https://" />
+        </label>
+        <label>
+          Free cancellation until
+          <input type="date" value={form.cancelBy} onChange={(e) => set("cancelBy", e.target.value)} />
         </label>
         <label className="span-2">
           Notes

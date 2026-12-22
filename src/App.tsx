@@ -4,6 +4,7 @@ import { api, UNAUTHORIZED_EVENT, USAGE_EVENT, type SerpApiUsage } from "./api.t
 import { Login } from "./components/Login.tsx";
 import { Home } from "./components/Home.tsx";
 import { PriceWatch } from "./components/PriceWatch.tsx";
+import { Planner } from "./components/Planner.tsx";
 import { Prices } from "./components/Prices.tsx";
 import { Setup } from "./components/Setup.tsx";
 import { Workspace } from "./components/Workspace.tsx";
@@ -57,6 +58,9 @@ export function App() {
           <a className={`topnav-link ${route.page === "home" || route.page === "trip" ? "active" : ""}`} href={href({ page: "home" })}>
             Trips
           </a>
+          <a className={`topnav-link ${route.page === "planner" ? "active" : ""}`} href={href({ page: "planner" })}>
+            Planner
+          </a>
           <a className={`topnav-link ${route.page === "watch" ? "active" : ""}`} href={href({ page: "watch" })}>
             Price watch
           </a>
@@ -86,7 +90,7 @@ export function App() {
         )}
       </header>
       <main className="main">
-        {route.page === "trip" ? <Workspace key={route.id} id={route.id} tab={route.tab} /> : route.page === "watch" ? <PriceWatch /> : route.page === "setup" ? <Setup /> : route.page === "prices" ? <Prices id={route.id} /> : <Home />}
+        {route.page === "trip" ? <Workspace key={route.id} id={route.id} tab={route.tab} /> : route.page === "watch" ? <PriceWatch /> : route.page === "setup" ? <Setup /> : route.page === "prices" ? <Prices id={route.id} /> : route.page === "planner" ? <Planner /> : <Home />}
       </main>
     </div>
   );

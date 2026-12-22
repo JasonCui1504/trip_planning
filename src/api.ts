@@ -5,6 +5,7 @@ import type {
   GeoResult,
   Offer,
   Place,
+  Planner,
   PriceGrid,
   ProviderStatus,
   RouteResult,
@@ -13,6 +14,7 @@ import type {
   Trip,
   TripInput,
   TripItem,
+  TripPlan,
   Watch,
 } from "../shared/types.ts";
 
@@ -51,9 +53,11 @@ export const api = {
 
   trips: () => request<Trip[]>("GET", "/api/trips"),
   trip: (id: string) => request<Trip>("GET", `/api/trips/${id}`),
-  createTrip: (input: TripInput) => request<Trip>("POST", "/api/trips", input),
+  createTrip: (input: TripInput & { plan?: TripPlan }) => request<Trip>("POST", "/api/trips", input),
   updateTrip: (id: string, patch: Partial<Trip>) => request<Trip>("PATCH", `/api/trips/${id}`, patch),
   deleteTrip: (id: string) => request<void>("DELETE", `/api/trips/${id}`),
+  planner: () => request<Planner>("GET", "/api/planner"),
+  updatePlanner: (patch: Partial<Planner>) => request<Planner>("PATCH", "/api/planner", patch),
   travelBudget: () => request<{ url: string; savedLogin: boolean }>("GET", "/api/travel-budget"),
   exportTravelBudget: (id: string, login: { username?: string; password?: string; scenarioId?: string }) =>
     request<Trip>("POST", `/api/trips/${id}/export/travel-budget`, login),

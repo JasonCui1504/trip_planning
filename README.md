@@ -79,6 +79,11 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
   - **Hotel grids:** several places (cities or neighbourhoods) × several check-in dates on Hotels.com. Each cell shows the cheapest stay, the typical (median) price there, and the cheapest Chase Edit hotel; click for the options with Hotels.com links.
   - **Checking:** nothing runs on a schedule. Press **Check prices** while you're planning; press it again a few days later and every cell shows how its price moved since, with a chart per cell. The form shows how many searches a check costs and roughly what that comes to in a month if you check every 3 days, and grids are capped at 40 searches per check. The top bar shows how many SerpApi searches are left this month (SerpApi's account lookup is free) and refreshes after each check or flight search.
 
+- **Planner:** the whole year on one page, because trips compete for the same PTO, points and card credits.
+  - **Trips:** each trip's dates, PTO cost, PTO left afterwards, booking status, next cancellation deadline, points and credits. Untick a trip to see the year without it. Click a day to switch it between PTO, half a day and working remotely.
+  - **Conflicts:** which trip runs short of PTO and which earlier trips used it, overlapping dates, points promised twice, and credits about to expire. Each has a button to try the year without one of the trips.
+  - **Most days at home:** the dates that give the most days at home, for one trip or spread over several, given how much PTO you'll spend. Work-from-home days (Monday and Friday unless you change them) are free on trips home, so Thursday evening to Monday is 4 days for no PTO, and 3 PTO days make it 11. **Add** puts the dates in the plan.
+  - **Set up:** **PTO & work days** holds your PTO (all on January 1, or earned monthly), days to keep in reserve, work-from-home days and paid holidays. Only the six most common US holidays start ticked, so check the list. Cancellation dates go on each trip item, under **Free cancellation until**.
 - **Trips:** destination, dates, travelers and budget. Every search form is pre-filled from these.
 - **Search & save:** tabs for Flights, Stays, Activities, Cars and Dining. Categories with a live source show results you can sort, filter by tag and max price, and open for details; you can also tick up to 4 results and **compare** them side by side. Categories without one link out to the same search on real sites.
 - **Workshop:** build *scenarios*, i.e. different combinations of saved flights, cars, stays and activities plus drives, and compare their total cost, cost per person, time in the air, time on the road and estimated fuel side by side. **Suggest transfers** walks each scenario in time order (land, pick up the car, check in, activities, return flight) and adds the missing drives using real road routing. The map shows the flight arcs and the actual driving routes, with "On the ground" and "Whole trip" views.
@@ -95,6 +100,7 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
 ## Project layout
 
 ```
+shared/planner.ts          Planner arithmetic: PTO per trip, the year's balance, best dates to be home
 shared/types.ts            Data model shared by server and client (Trip, TripItem, Offer, search params)
 server/
   index.ts                 Starts the API; serves dist/ in production
@@ -201,6 +207,7 @@ To use Google Maps for routing instead, set `GOOGLE_MAPS_API_KEY` (Routes API). 
 ## Known prototype limits
 
 - Single user. Login is one shared password, not separate accounts.
+- The Planner counts PTO by calendar year. Points and credits are entered by hand, not read from your accounts.
 - Price watch only runs while the server is running. It catches up on its next start, but missed days aren't backfilled.
 - Drive legs are priced as fuel only. Tolls, parking and taxis/trains aren't modelled yet.
 - All prices are in USD.

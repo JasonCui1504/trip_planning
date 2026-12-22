@@ -195,6 +195,8 @@ export interface TripItem {
   points?: GeoPoint[];
   durationMinutes?: number;
   altLinks?: ExternalLink[];
+  /** Last day to cancel for a refund (YYYY-MM-DD). */
+  cancelBy?: string;
   addedAt: string;
 }
 
@@ -292,8 +294,74 @@ export interface Trip {
   scenarios: Scenario[];
   /** Where this trip was last exported on the travel budget (travel.jascui.com). */
   travelBudget?: TravelBudgetLink;
+  /** How this trip uses PTO and points (the Planner page). */
+  plan?: TripPlan;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What a trip day costs when it differs from the default: a full PTO day, half a day, or working that day. */
+export type DayChoice = "pto" | "half" | "work";
+
+export interface TripPlan {
+  /** "home" trips can use work-from-home days without PTO; "away" trips take them as PTO unless you say otherwise. */
+  kind: "home" | "away";
+  /** Counted in the plan. Turn off to see the year without this trip. */
+  include: boolean;
+  /** You work the first day and leave that evening, so it costs nothing. */
+  leaveAfterWork: boolean;
+  /** You land before work on the last day (e.g. a red-eye), so it costs nothing. */
+  backBeforeWork: boolean;
+  days: Record<string, DayChoice>;
+  points: PointsUse[];
+}
+
+export interface PointsUse {
+  programId: string;
+  points: number;
+  /** Already taken out of the program's balance. */
+  spent: boolean;
+}
+
+export interface PtoYear {
+  /** Days available on January 1, including carry-over. */
+  days: number;
+  /** Days earned at the end of each month (0 if you get them all up front). */
+  perMonth: number;
+  /** Days to keep back, e.g. for sick days. */
+  reserve: number;
+}
+
+export interface PointsProgram {
+  id: string;
+  name: string;
+  balance: number;
+}
+
+export interface CardCredit {
+  id: string;
+  name: string;
+  amount: number;
+  expires: string;
+  /** The trip it's set aside for. */
+  tripId?: string;
+  used: boolean;
+}
+
+/** Everything the Planner page needs besides the trips themselves. */
+export interface Planner {
+  /** Where "going home" is, and where you leave from. */
+  home: string;
+  base: string;
+  /** Work-from-home weekdays (0 = Sunday). */
+  wfhDays: number[];
+  /** Which US holidays your employer gives (keys from US_HOLIDAYS). */
+  holidays: string[];
+  extraHolidays: { date: string; name: string }[];
+  /** By year, e.g. "2027". Missing until you enter it. */
+  pto: Record<string, PtoYear>;
+  programs: PointsProgram[];
+  credits: CardCredit[];
 }
 
 /** What an export wrote to the travel budget, so the next export can replace it. */
