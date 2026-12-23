@@ -35,7 +35,9 @@ export function withCompanions(all: StoredTrip[], userId: string, names: Map<str
   const ledgers = new Map<string, ReturnType<typeof ptoLedger>>();
   return all.filter((t) => canSee(t, userId)).map((trip) => {
     const companions = peopleOn(trip).filter((id) => id !== userId && names.has(id)).map((id): TripCompanion => {
-      const planner = planners.get(id) ?? DEFAULT_PLANNER;
+      const own = planners.get(id) ?? DEFAULT_PLANNER;
+      // Their sick days stay private: the trip looks as it would without them.
+      const planner = { ...own, sick: {}, daysOff: Object.fromEntries(Object.entries(own.daysOff).filter(([, mark]) => mark === "pto" || mark === "half")) };
       const year = Number(trip.startDate.slice(0, 4));
       const cal = workCalendar(planner, [year, Number(trip.endDate.slice(0, 4))]);
       const theirs = tripFor(trip, id);

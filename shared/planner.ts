@@ -1,7 +1,7 @@
 // The planner's arithmetic: what each trip costs in PTO, whether the year adds
 // up, and which dates give the most days at home. Pure functions, no I/O.
 
-import type { DayType, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
+import type { DayMark, DayType, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
 
 export type { DayType, TripDay };
 
@@ -73,6 +73,8 @@ export const DEFAULT_PLANNER: Planner = {
   holidays: ["new-year", "memorial", "july-4", "labor", "thanksgiving", "christmas"],
   extraHolidays: [],
   pto: {},
+  sick: {},
+  daysOff: {},
   programs: [],
   credits: [],
 };
@@ -85,12 +87,23 @@ export const planOf = (trip: Pick<Trip, "plan">): TripPlan => trip.plan ?? DEFAU
 export interface WorkCalendar {
   type: (date: string) => DayType;
   holidays: Map<string, string>;
+  marks: Record<string, DayMark>;
 }
+
+const PTO_OF: Record<DayMark, number> = { pto: 1, half: 0.5, sick: 0, "half-sick": 0 };
+const SICK_OF: Record<DayMark, number> = { pto: 0, half: 0, sick: 1, "half-sick": 0.5 };
+
+/** Whether a date would be a normal working day, at home or in the office. */
+export const isWorkday = (cal: WorkCalendar, date: string) => cal.type(date) === "office" || cal.type(date) === "wfh";
+
+/** How much of a date is taken sick. Marks on weekends and holidays count for nothing. */
+export const sickOn = (cal: WorkCalendar, date: string) => (cal.marks[date] && isWorkday(cal, date) ? SICK_OF[cal.marks[date]] : 0);
 
 export function workCalendar(planner: Planner, years: number[]): WorkCalendar {
   const holidays = holidayMap(planner, years);
   return {
     holidays,
+    marks: planner.daysOff,
     type: (date) => {
       const day = weekday(date);
       if (day === 0 || day === 6) return "weekend";
@@ -106,8 +119,11 @@ export function tripDays(trip: Pick<Trip, "startDate" | "endDate" | "plan">, cal
     const type = cal.type(date);
     const day = (state: TripDay["state"], pto = 0): TripDay => ({ date, type, state, pto });
     if (type === "weekend" || type === "holiday") return day("off");
+    const sick = sickOn(cal, date);
+    if (sick === 1) return day("sick");
     if ((plan.leaveAfterWork && date === trip.startDate) || (plan.backBeforeWork && date === trip.endDate)) return day("travel");
     const choice = plan.days[date] ?? (plan.kind === "home" && type === "wfh" ? "work" : "pto");
+    if (sick) return day("half-sick", choice === "work" ? 0 : 0.5);
     return choice === "work" ? day("work") : choice === "half" ? day("half", 0.5) : day("pto", 1);
   });
 }
@@ -134,6 +150,10 @@ export interface LedgerRow {
 
 export interface PtoLedger {
   rows: LedgerRow[];
+  /** PTO marked on the calendar outside any trip. */
+  loose: { date: string; cost: number }[];
+  /** The first date the PTO doesn't stretch to. */
+  shortOn?: string;
   used: number;
   /** By December, everything earned less everything planned. */
   left?: number;
@@ -141,30 +161,53 @@ export interface PtoLedger {
 
 export function ptoLedger(trips: Trip[], planner: Planner, cal: WorkCalendar, year: number): PtoLedger {
   const pto = planner.pto[year];
+  const included = trips.filter((t) => planOf(t).include && t.startDate <= `${year}-12-31` && t.endDate >= `${year}-01-01`);
+  // On a trip's dates the trip decides, so a day is never paid for twice.
+  const loose = Object.entries(cal.marks)
+    .filter(([date, mark]) => PTO_OF[mark] && date.startsWith(`${year}-`) && isWorkday(cal, date) && !included.some((t) => t.startDate <= date && t.endDate >= date))
+    .map(([date, mark]) => ({ date, cost: PTO_OF[mark] }))
+    .sort((a, b) => a.date.localeCompare(b.date));
   let used = 0;
-  const rows = trips
-    .filter((t) => planOf(t).include && t.startDate <= `${year}-12-31` && t.endDate >= `${year}-01-01`)
-    .sort((a, b) => a.startDate.localeCompare(b.startDate))
-    .map((trip) => {
-      const cost = ptoCost(tripDays(trip, cal), year);
-      used += cost;
-      const start = trip.startDate < `${year}-01-01` ? `${year}-01-01` : trip.startDate;
-      return { trip, cost, left: pto && ptoAvailable(pto, start) - used };
-    });
-  return { rows, used, left: pto && ptoAvailable(pto, `${year}-12-31`) - used };
+  let shortOn: string | undefined;
+  const rows: LedgerRow[] = [];
+  const events: { date: string; cost: number; trip?: Trip }[] = [
+    ...included.map((trip) => ({ trip, date: trip.startDate < `${year}-01-01` ? `${year}-01-01` : trip.startDate, cost: ptoCost(tripDays(trip, cal), year) })),
+    ...loose,
+  ];
+  for (const { date, cost, trip } of events.sort((a, b) => a.date.localeCompare(b.date))) {
+    used += cost;
+    const left = pto && ptoAvailable(pto, date) - used;
+    if (cost > 0 && left !== undefined && left < 0) shortOn ??= date;
+    if (trip) rows.push({ trip, cost, left });
+  }
+  return { rows, loose, shortOn, used, left: pto && ptoAvailable(pto, `${year}-12-31`) - used };
+}
+
+/** The year's sick days: used, left by December, and the first date they don't stretch to. */
+export function sickLedger(planner: Planner, cal: WorkCalendar, year: number): { used: number; left?: number; shortOn?: string } {
+  const sick = planner.sick[year] && { ...planner.sick[year], reserve: 0 };
+  let used = 0;
+  let shortOn: string | undefined;
+  for (const date of Object.keys(cal.marks).filter((d) => d.startsWith(`${year}-`)).sort()) {
+    const amount = sickOn(cal, date);
+    used += amount;
+    if (sick && amount && ptoAvailable(sick, date) < used) shortOn ??= date;
+  }
+  return { used, left: sick && ptoAvailable(sick, `${year}-12-31`) - used, shortOn };
 }
 
 /**
  * The first trip the PTO doesn't stretch to, and each other trip up to that
  * point whose days would help cover it.
  */
-export function ptoShortfall(ledger: PtoLedger): { trip: Trip; short: number; others: { trip: Trip; cost: number; enough: boolean }[] } | null {
+export function ptoShortfall(ledger: PtoLedger): { trip: Trip; short: number; loose: number; others: { trip: Trip; cost: number; enough: boolean }[] } | null {
   const i = ledger.rows.findIndex((r) => r.cost > 0 && r.left !== undefined && r.left < 0);
   if (i < 0) return null;
   const short = -ledger.rows[i].left!;
   return {
     trip: ledger.rows[i].trip,
     short,
+    loose: ledger.loose.filter((d) => d.date <= ledger.rows[i].trip.startDate).reduce((s, d) => s + d.cost, 0),
     others: ledger.rows.slice(0, i).filter((r) => r.cost > 0).map((r) => ({ trip: r.trip, cost: r.cost, enough: r.cost >= short })),
   };
 }
@@ -274,9 +317,10 @@ export function planVisits(search: HomeSearch & { visits: number; pto: number; g
  */
 export function spareBy(ledger: PtoLedger, pto: PtoYear, year: number): (date: string) => number {
   return (date) => {
-    const rows = ledger.rows.filter((r) => r.cost > 0);
-    const usedBefore = rows.filter((r) => r.trip.startDate <= date).reduce((s, r) => s + r.cost, 0);
-    const later = rows.filter((r) => r.trip.startDate > date).map((r) => r.left!);
+    const events = [...ledger.rows.map((r) => ({ date: r.trip.startDate, cost: r.cost })), ...ledger.loose].filter((e) => e.cost > 0);
+    const usedBy = (d: string) => events.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0);
+    const usedBefore = usedBy(date);
+    const later = events.filter((e) => e.date > date).map((e) => ptoAvailable(pto, e.date) - usedBy(e.date));
     return Math.min(ptoAvailable(pto, date) - usedBefore, ...later, ptoAvailable(pto, `${year}-12-31`) - ledger.used);
   };
 }

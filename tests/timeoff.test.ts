@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
+import { bestYear, breaksIn, longestBreaks, type BreakSearch } from "../shared/timeoff.ts";
+import type { Planner, Trip } from "../shared/types.ts";
+import { withCompanions } from "../server/sharing.ts";
+import { validatePlanner } from "../server/validate.ts";
+
+const make = (patch: Partial<Planner> = {}) => {
+  const planner = { ...DEFAULT_PLANNER, ...patch };
+  return { planner, cal: workCalendar(planner, [2027]) };
+};
+const trip = (startDate: string, endDate: string, extra: Partial<Trip> = {}): Trip => ({
+  id: "t", name: "Trip", startDate, endDate, origin: "", destination: "", travelers: 1, budget: 0, currency: "USD", notes: "", items: [], checklist: [], scenarios: [], createdAt: "", updatedAt: "", plan: DEFAULT_PLAN, ...extra,
+});
+const pto = (days: number, perMonth = 0) => ({ 2027: { days, perMonth, reserve: 0 } });
+const search = (patch: Partial<BreakSearch> = {}): BreakSearch => ({ year: 2027, cal: make().cal, trips: [], mode: "off", from: "2026-12-01", ...patch });
+
+describe("longest breaks", () => {
+  it("finds the long weekends one PTO day makes", () => {
+    const [best] = longestBreaks(1, search());
+    expect(best.days).toBe(4);
+    // Friday December 24 is the observed Christmas; December 31 the observed New Year's Day.
+    expect(longestBreaks(4, search())[0]).toMatchObject({ start: "2027-12-24", end: "2028-01-02", days: 10, take: ["2027-12-27", "2027-12-28", "2027-12-29", "2027-12-30"] });
+  });
+
+  it("needs no PTO for work-from-home days when they count as time off", () => {
+    // Friday to Monday is free, so Tuesday to Thursday joins two of them.
+    expect(longestBreaks(3, search({ mode: "away" }))[0].days).toBeGreaterThanOrEqual(11);
+    expect(longestBreaks(3, search())[0].days).toBeLessThan(11);
+  });
+
+  it("stays clear of trips, marked days and the past", () => {
+    const { cal } = make({ daysOff: { "2027-12-28": "sick" } });
+    const found = longestBreaks(4, search({ cal, trips: [trip("2027-07-06", "2027-07-09")], from: "2027-03-10" }));
+    expect(found.every((b) => b.start >= "2027-03-10" && !b.take.includes("2027-12-28") && (b.end < "2027-07-06" || b.start > "2027-07-09"))).toBe(true);
+  });
+});
+
+describe("best use of the year's PTO", () => {
+  it("matches trying every combination", () => {
+    const s = search({ from: "2027-08-20" });
+    for (const [budget, minDays, gapDays] of [[2, 4, 0], [3, 4, 14], [5, 5, 0], [5, 4, 21], [6, 9, 7]]) {
+      const daysAfter = (d: string) => new Date(Date.parse(d) + gapDays * 86_400_000).toISOString().slice(0, 10);
+      const all = Array.from({ length: budget }, (_, i) => longestBreaks(i + 1, s)).flat().filter((b) => b.days >= minDays).sort((a, b) => a.start.localeCompare(b.start));
+      const most = (from: string, left: number): number => all.filter((b) => b.start > from && b.pto <= left).reduce((max, b) => Math.max(max, b.days + most(daysAfter(b.end), left - b.pto)), 0);
+      const plan = bestYear({ ...s, pto: budget, minDays, gapDays });
+      expect(plan.slice(1).every((b, i) => b.start > daysAfter(plan[i].end))).toBe(true);
+      expect(plan.reduce((sum, b) => sum + b.days, 0)).toBe(most("", budget));
+      expect(plan.reduce((sum, b) => sum + b.pto, 0)).toBeLessThanOrEqual(budget);
+    }
+  });
+
+  it("doesn't use PTO before it's earned, or that a later trip needs", () => {
+    const { planner, cal } = make({ pto: pto(0, 1) });
+    const trips = [trip("2027-10-11", "2027-10-15")];
+    const ledger = ptoLedger(trips, planner, cal, 2027);
+    const plan = bestYear({ ...search({ cal, trips }), pto: 11, minDays: 4, ptoUsableBy: spareBy(ledger, planner.pto[2027], 2027) });
+    expect(plan.length).toBeGreaterThan(0);
+    const daysOff = Object.fromEntries(plan.flatMap((b) => b.take).map((d) => [d, "pto" as const]));
+    const after = make({ pto: pto(0, 1), daysOff });
+    expect(ptoLedger(trips, after.planner, after.cal, 2027).shortOn).toBeUndefined();
+  });
+});
+
+describe("days on the calendar", () => {
+  it("counts marked PTO once, and not on weekends, holidays or trip dates", () => {
+    const { planner, cal } = make({ pto: pto(5), daysOff: { "2027-03-02": "pto", "2027-03-03": "half", "2027-03-06": "pto", "2027-05-31": "pto", "2027-06-08": "pto" } });
+    const ledger = ptoLedger([trip("2027-06-07", "2027-06-11")], planner, cal, 2027);
+    expect(ledger).toMatchObject({ used: 6.5, left: -1.5, shortOn: "2027-06-07" });
+    expect(ptoShortfall(ledger)).toMatchObject({ short: 1.5, loose: 1.5, others: [] });
+  });
+
+  it("keeps sick days on their own balance, replacing a trip's PTO", () => {
+    const { planner, cal } = make({ pto: pto(10), sick: { 2027: { days: 1, perMonth: 0 } }, daysOff: { "2027-06-08": "sick", "2027-06-09": "half-sick", "2027-06-12": "sick" } });
+    const t = trip("2027-06-07", "2027-06-11");
+    expect(ptoCost(tripDays(t, cal))).toBe(3.5);
+    expect(sickLedger(planner, cal, 2027)).toEqual({ used: 1.5, left: -0.5, shortOn: "2027-06-09" });
+    expect(ptoLedger([], planner, cal, 2027).used).toBe(0);
+  });
+
+  it("joins PTO, weekends and trips into breaks, and ends them at sick days", () => {
+    const { cal } = make({ daysOff: { "2027-06-04": "pto", "2027-06-14": "sick" } });
+    expect(breaksIn(2027, [trip("2027-06-07", "2027-06-11")], cal, "off")).toEqual([{ start: "2027-06-04", end: "2027-06-13", days: 10, pto: 6 }]);
+  });
+
+  it("leaves trips home as they were when nothing is marked", () => {
+    const { cal } = make();
+    expect(planVisits({ cal, from: "2027-01-02", to: "2027-12-31", year: 2027, maxDays: 14, visits: 2, pto: 3, gapDays: 28 }).length).toBe(2);
+  });
+});
+
+it("never shows someone's sick days to the people on their trip", () => {
+  const daysOff = { "2027-06-08": "sick", "2027-03-01": "sick", "2027-03-02": "pto" } as const;
+  const owner = make({ pto: pto(10), sick: { 2027: { days: 3, perMonth: 0 } }, daysOff }).planner;
+  const [seen] = withCompanions([trip("2027-06-07", "2027-06-11", { sharedWith: ["sam"] })], "sam", new Map([["owner", "Alex"], ["sam", "Sam"]]), new Map([["owner", owner]]));
+  expect(JSON.stringify(seen)).not.toMatch(/sick/);
+  expect(seen.companions).toEqual([expect.objectContaining({ pto: 5, left: 4 })]);
+});
+
+it("checks marked days before saving them", () => {
+  const save = (b: object) => validatePlanner(b as Record<string, unknown>, DEFAULT_PLANNER);
+  expect(save({ daysOff: { "2027-03-02": "half-sick" }, sick: { 2027: { days: 8, perMonth: 0.5 } } })).toMatchObject({ daysOff: { "2027-03-02": "half-sick" }, sick: { 2027: { days: 8, perMonth: 0.5 } } });
+  for (const bad of [{ daysOff: { "2027-02-30": "pto" } }, { daysOff: { "2027-03-02": "holiday" } }, { daysOff: null }, { sick: { soon: { days: 1 } } }, { sick: { 2027: { days: -1 } } }]) expect(() => save(bad)).toThrow();
+});

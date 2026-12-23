@@ -81,13 +81,16 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
 
 - **Planner:** the whole year on one page, because trips compete for the same PTO, points and card credits.
   - **Trips:** each trip's dates, PTO cost, PTO left afterwards, booking status, next cancellation deadline, points and credits. Untick a trip to see the year without it. Click a day to switch it between PTO, half a day and working remotely.
+  - **Days off:** a calendar to play with. Pick PTO, sick or a half day and click days on or off, or block out a range such as a surgery and recovery. Balances and each break's length update as you click; nothing counts until you press **Save to plan**.
+  - **Most time off for your PTO:** the longest breaks for each number of PTO days, or a whole year's PTO spread over breaks of at least the length you pick. **Try it** marks the days on the calendar. You can count work-from-home days as needing PTO (fully off) or not (out of the office).
+  - **Sick days** have their own balance and never use PTO. On a trip, a sick day replaces that day's PTO.
   - **Conflicts:** which trip runs short of PTO and which earlier trips used it, overlapping dates, points promised twice, and credits about to expire. Each has a button to try the year without one of the trips.
   - **Most days at home:** the dates that give the most days at home, for one trip or spread over several, given how much PTO you'll spend. Work-from-home days (Monday and Friday unless you change them) are free on trips home, so Thursday evening to Monday is 4 days for no PTO, and 3 PTO days make it 11. **Add** puts the dates in the plan.
   - **Export:** creates the trip as a new one on the travel budget. It only happens when you press the button, never changes trips already there, and leaves out PTO, points and credits.
-  - **Set up:** **PTO & work days** holds your PTO (all on January 1, or earned monthly), days to keep in reserve, work-from-home days and paid holidays. Only the six most common US holidays start ticked, so check the list. Cancellation dates go on each trip item, under **Free cancellation until**.
+  - **Set up:** **PTO & work days** holds your PTO and sick days (all on January 1, or earned monthly), days to keep in reserve, work-from-home days and paid holidays. Only the six most common US holidays start ticked, so check the list. Cancellation dates go on each trip item, under **Free cancellation until**.
 - **Planning together:** on the **People** page, create an invite link for someone; they open it, pick a password, and sign in with their name from then on. Press **Share** on a trip to let them see and edit it.
   - On a shared trip everyone can add ideas and calendar blocks, change bookings, plans, the checklist and notes, and see who added what. Changes show up within about 15 seconds. If two people change the same list or notes at once, the second is told instead of overwriting the first.
-  - Everyone has their own Planner: their own PTO, work days, holidays, points and credits. On a shared trip you see each other's PTO days and how many they'd have left after it, never points, credits or trips that aren't shared.
+  - Everyone has their own Planner: their own PTO, work days, holidays, points and credits. On a shared trip you see each other's PTO days and how many they'd have left after it, never points, credits, sick days or trips that aren't shared. If a sick day covers part of a shared trip, others still see that day as the trip has it, usually PTO.
   - Price grids, price watches and Setup stay with the owner. Flight and hotel searches are open to everyone and use the owner's monthly searches.
 - **Trips:** destination, dates, travelers and budget. Every search form is pre-filled from these.
 - **Search & save:** tabs for Flights, Stays, Activities, Cars and Dining. Categories with a live source show results you can sort, filter by tag and max price, and open for details; you can also tick up to 4 results and **compare** them side by side. Categories without one link out to the same search on real sites.
@@ -105,6 +108,7 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
 ## Project layout
 
 ```
+shared/timeoff.ts          Breaks on the calendar, and the best use of PTO
 shared/planner.ts          Planner arithmetic: PTO per trip, the year's balance, best dates to be home
 shared/types.ts            Data model shared by server and client (Trip, TripItem, Offer, search params)
 server/

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { US_HOLIDAYS } from "../shared/planner.ts";
-import type { Category, DayChoice, Planner, SearchParamsMap, TripInput, TripPlan } from "../shared/types.ts";
+import type { Category, DayChoice, DayMark, Planner, SearchParamsMap, TripInput, TripPlan } from "../shared/types.ts";
 import { isValidDate } from "./dates.ts";
 
 export class ValidationError extends Error {}
@@ -87,6 +87,7 @@ const num = (body: Body, key: string, max: number): number => {
 
 const id = (body: Body) => (typeof body.id === "string" && body.id ? body.id : randomUUID());
 
+const DAY_MARKS: DayMark[] = ["pto", "half", "sick", "half-sick"];
 const DAY_CHOICES: DayChoice[] = ["pto", "half", "work"];
 
 export function validatePlan(value: unknown): TripPlan {
@@ -108,6 +109,16 @@ export function validatePlan(value: unknown): TripPlan {
   };
 }
 
+function byYear<T>(value: unknown, key: string, read: (year: Body) => T): Record<string, T> {
+  if (typeof value !== "object" || value === null) throw new ValidationError(`"${key}" must be an object`);
+  return Object.fromEntries(
+    Object.entries(value as Record<string, Body>).map(([year, y]) => {
+      if (!/^\d{4}$/.test(year) || typeof y !== "object" || y === null) throw new ValidationError(`"${key}" must map years to days`);
+      return [year, read(y)];
+    }),
+  );
+}
+
 /** Changes the parts of the planner that are in the request and keeps the rest. */
 export function validatePlanner(b: Body, existing: Planner): Planner {
   const next = { ...existing };
@@ -123,14 +134,12 @@ export function validatePlanner(b: Body, existing: Planner): Planner {
     next.holidays = [...new Set(b.holidays as string[])];
   }
   if (b.extraHolidays !== undefined) next.extraHolidays = list(b.extraHolidays, "extraHolidays").map((h) => ({ date: date(h, "date"), name: str(h, "name", false) || "Day off" }));
-  if (b.pto !== undefined) {
-    if (typeof b.pto !== "object" || b.pto === null) throw new ValidationError(`"pto" must be an object`);
-    next.pto = Object.fromEntries(
-      Object.entries(b.pto as Record<string, Body>).map(([year, y]) => {
-        if (!/^\d{4}$/.test(year) || typeof y !== "object" || y === null) throw new ValidationError(`"pto" must map years to days`);
-        return [year, { days: num(y, "days", 366), perMonth: num(y, "perMonth", 31), reserve: num(y, "reserve", 366) }];
-      }),
-    );
+  if (b.pto !== undefined) next.pto = byYear(b.pto, "pto", (y) => ({ days: num(y, "days", 366), perMonth: num(y, "perMonth", 31), reserve: num(y, "reserve", 366) }));
+  if (b.sick !== undefined) next.sick = byYear(b.sick, "sick", (y) => ({ days: num(y, "days", 366), perMonth: num(y, "perMonth", 31) }));
+  if (b.daysOff !== undefined) {
+    const entries = typeof b.daysOff === "object" && b.daysOff !== null ? Object.entries(b.daysOff) : undefined;
+    if (!entries || entries.length > 2000 || entries.some(([day, mark]) => !isValidDate(day) || !DAY_MARKS.includes(mark))) throw new ValidationError(`"daysOff" must map dates to ${DAY_MARKS.join(", ")}`);
+    next.daysOff = Object.fromEntries(entries) as Planner["daysOff"];
   }
   if (b.programs !== undefined) next.programs = list(b.programs, "programs").map((p) => ({ id: id(p), name: str(p, "name"), balance: num(p, "balance", 100_000_000) }));
   if (b.credits !== undefined) {

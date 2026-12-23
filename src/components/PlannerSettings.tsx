@@ -12,6 +12,8 @@ export function PlannerSettings({ year, planner, actions, onClose }: { year: num
   const [form, setForm] = useState(planner);
   const saved = planner.pto[year];
   const [pto, setPto] = useState({ days: saved ? String(saved.days) : "", perMonth: String(saved?.perMonth ?? 0), reserve: String(saved?.reserve ?? 0) });
+  const savedSick = planner.sick[year];
+  const [sick, setSick] = useState({ days: savedSick ? String(savedSick.days) : "", perMonth: String(savedSick?.perMonth ?? 0) });
   const [extra, setExtra] = useState({ date: "", name: "" });
   const [error, setError] = useState("");
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -21,10 +23,13 @@ export function PlannerSettings({ year, planner, actions, onClose }: { year: num
     const years = { ...form.pto };
     if (pto.days === "") delete years[year];
     else years[year] = { days: Number(pto.days), perMonth: Number(pto.perMonth) || 0, reserve: Number(pto.reserve) || 0 };
+    const sickYears = { ...form.sick };
+    if (sick.days === "") delete sickYears[year];
+    else sickYears[year] = { days: Number(sick.days), perMonth: Number(sick.perMonth) || 0 };
     // A day typed but not yet added still counts.
     const extraHolidays = extra.date ? [...form.extraHolidays, extra] : form.extraHolidays;
     try {
-      await actions.saveSettings({ home: form.home, base: form.base, wfhDays: form.wfhDays, holidays: form.holidays, extraHolidays, pto: years });
+      await actions.saveSettings({ home: form.home, base: form.base, wfhDays: form.wfhDays, holidays: form.holidays, extraHolidays, pto: years, sick: sickYears });
       onClose();
     } catch (err) {
       setError((err as Error).message);
@@ -50,6 +55,14 @@ export function PlannerSettings({ year, planner, actions, onClose }: { year: num
           <input type="number" min={0} step={0.5} value={pto.reserve} onChange={(e) => setPto({ ...pto, reserve: e.target.value })} />
         </label>
         <p className="muted small">Leave "Earned each month" at 0 if you get all your days on January 1.</p>
+        <label>
+          Sick days on Jan 1
+          <input type="number" min={0} step={0.5} value={sick.days} placeholder="Including carry-over" onChange={(e) => setSick({ ...sick, days: e.target.value })} />
+        </label>
+        <label>
+          Sick days earned each month
+          <input type="number" min={0} step={0.01} value={sick.perMonth} onChange={(e) => setSick({ ...sick, perMonth: e.target.value })} />
+        </label>
         <div className="span-2">
           <span className="field-label">Work-from-home days</span>
           <div className="weekday-chips">
