@@ -60,13 +60,13 @@ export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit, onE
                     const text = new Date(`${d.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "narrow", timeZone: "UTC" });
                     const fixed = d.state === "off" || d.state === "travel";
                     return fixed ? (
-                      <span key={d.date} className={`day day-${d.state}`} title={label} role="img" aria-label={label}>
+                      <span key={d.date} className={`day-chip day-${d.state}`} title={label} role="img" aria-label={label}>
                         {text}
                       </span>
                     ) : (
                       <button
                         key={d.date}
-                        className={`day day-${d.state}`}
+                        className={`day-chip day-${d.state}`}
                         title={`${label}. Click to change.`}
                         aria-label={`${label}. Change.`}
                         onClick={() => actions.savePlan(trip, { days: { ...plan.days, [d.date]: NEXT[d.state as DayChoice] } })}
