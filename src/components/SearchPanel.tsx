@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { CATEGORIES, type Category, type EditHotel, type Offer, type SearchParamsMap, type SearchResponse, type Trip } from "../../shared/types.ts";
+import { usePeople } from "../people.tsx";
 import { api } from "../api.ts";
 import { CATEGORY_LABEL, money } from "../format.ts";
 import { CATEGORY_ICON, Icon } from "../icons.tsx";
@@ -91,7 +92,10 @@ export function SearchPanel({ trip, state, setState, actions }: { trip: Trip; st
   const [booking, setBooking] = useState<Offer | null>(null);
   const [watched, setWatched] = useState<Set<string>>(new Set());
 
+  // Price watches are the owner's.
+  const { owner } = usePeople().me;
   useEffect(() => {
+    if (!owner) return;
     api.watches().then((list) => setWatched(new Set(list.map((w) => w.offerId)))).catch(() => undefined);
   }, []);
 
@@ -247,7 +251,7 @@ export function SearchPanel({ trip, state, setState, actions }: { trip: Trip; st
                     saved={savedByOffer.get(offer.id)}
                     comparing={compare.some((o) => o.id === offer.id)}
                     watching={watched.has(offer.id)}
-                    onWatch={() => watch(offer)}
+                    onWatch={owner ? () => watch(offer) : undefined}
                     onSave={() => actions.saveOffer(offer)}
                     onBook={() => setBooking(offer)}
                     onToggleCompare={() => toggleCompare(offer)}

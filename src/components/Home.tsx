@@ -4,6 +4,7 @@ import { api } from "../api.ts";
 import { dateRange, daysBetween, money, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { href, navigate } from "../router.ts";
+import { useOthersOn } from "../people.tsx";
 import { TripForm } from "./TripForm.tsx";
 
 function countdown(trip: Trip): string {
@@ -17,6 +18,7 @@ function countdown(trip: Trip): string {
 export function Home() {
   const [trips, setTrips] = useState<Trip[] | null>(null);
   const [error, setError] = useState("");
+  const othersOn = useOthersOn();
 
   useEffect(() => {
     api.trips().then(setTrips).catch((e) => setError(e.message));
@@ -55,6 +57,7 @@ export function Home() {
                 <p className="muted">
                   {trip.origin ? `${trip.origin} → ` : ""}
                   {trip.destination} · {dateRange(trip.startDate, trip.endDate)}
+                  {othersOn(trip) && ` · with ${othersOn(trip)}`}
                 </p>
                 <div className="trip-card-stats">
                   <span>{trip.items.length} saved</span>

@@ -1,7 +1,9 @@
 // The planner's arithmetic: what each trip costs in PTO, whether the year adds
 // up, and which dates give the most days at home. Pure functions, no I/O.
 
-import type { Planner, PtoYear, Trip, TripPlan } from "./types.ts";
+import type { DayType, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
+
+export type { DayType, TripDay };
 
 export const addDays = (date: string, n: number): string => {
   const d = new Date(`${date}T00:00:00Z`);
@@ -80,8 +82,6 @@ export const planOf = (trip: Pick<Trip, "plan">): TripPlan => trip.plan ?? DEFAU
 
 // ---------- What each day is ----------
 
-export type DayType = "weekend" | "holiday" | "wfh" | "office";
-
 export interface WorkCalendar {
   type: (date: string) => DayType;
   holidays: Map<string, string>;
@@ -98,14 +98,6 @@ export function workCalendar(planner: Planner, years: number[]): WorkCalendar {
       return planner.wfhDays.includes(day) ? "wfh" : "office";
     },
   };
-}
-
-export interface TripDay {
-  date: string;
-  type: DayType;
-  /** "off" = weekend or holiday; "work" = working remotely; "travel" = working, then or before travelling. */
-  state: "off" | "pto" | "half" | "work" | "travel";
-  pto: number;
 }
 
 export function tripDays(trip: Pick<Trip, "startDate" | "endDate" | "plan">, cal: WorkCalendar): TripDay[] {

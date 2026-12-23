@@ -197,6 +197,8 @@ export interface TripItem {
   altLinks?: ExternalLink[];
   /** Last day to cancel for a refund (YYYY-MM-DD). */
   cancelBy?: string;
+  /** The id of the person who added it. */
+  addedBy?: string;
   addedAt: string;
 }
 
@@ -294,10 +296,53 @@ export interface Trip {
   scenarios: Scenario[];
   /** Where this trip was last exported on the travel budget (travel.jascui.com). */
   travelBudget?: TravelBudgetLink;
-  /** How this trip uses PTO and points (the Planner page). */
+  /** How this trip uses your PTO and points (the Planner page). Everyone on a trip has their own. */
   plan?: TripPlan;
+  /** Who made it (a person's id); missing = the owner. */
+  createdBy?: string;
+  /** The other people who can see and edit it. */
+  sharedWith?: string[];
+  /** The others' PTO on this trip. Filled in when trips are listed, not stored. */
+  companions?: TripCompanion[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** The id of the person whose app this is. */
+export const OWNER = "owner";
+
+export interface User {
+  id: string;
+  name: string;
+  owner: boolean;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  /** Only the owner sees this. */
+  access?: "active" | "invited" | "none";
+}
+
+export interface TripCompanion {
+  id: string;
+  name: string;
+  /** Whether it's in their plan. */
+  going: boolean;
+  days: TripDay[];
+  pto: number;
+  /** PTO they'd have left after it; missing until they enter their PTO. */
+  left?: number;
+}
+
+export type DayType = "weekend" | "holiday" | "wfh" | "office";
+
+export interface TripDay {
+  date: string;
+  type: DayType;
+  /** "off" = weekend or holiday; "work" = working remotely; "travel" = working, then or before travelling. */
+  state: "off" | "pto" | "half" | "work" | "travel";
+  pto: number;
 }
 
 /** What a trip day costs when it differs from the default: a full PTO day, half a day, or working that day. */

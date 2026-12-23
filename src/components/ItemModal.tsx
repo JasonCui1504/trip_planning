@@ -4,21 +4,21 @@ import { CATEGORY_LABEL } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { Modal } from "./Modal.tsx";
 import { STATUS_LABEL } from "./TripBoard.tsx";
-import type { TripActions } from "./Workspace.tsx";
+import type { NewItemPreset, TripActions } from "./Workspace.tsx";
 
 const CATS = ["flights", "hotels", "activities", "cars", "dining", "custom"] as const;
 
 // <input type="datetime-local"> wants "YYYY-MM-DDTHH:mm"; date-only values get a default time.
 const toLocal = (v?: string) => (!v ? "" : v.length === 10 ? `${v}T09:00` : v.slice(0, 16));
 
-export function ItemModal({ trip, item, actions, onClose }: { trip: Trip; item: TripItem | null; actions: TripActions; onClose: () => void }) {
+export function ItemModal({ trip, item, preset, actions, onClose }: { trip: Trip; item: TripItem | null; preset?: NewItemPreset["preset"]; actions: TripActions; onClose: () => void }) {
   const [form, setForm] = useState({
     category: item?.category ?? "custom",
-    status: item?.status ?? ("booked" as ItemStatus),
+    status: item?.status ?? preset?.status ?? ("booked" as ItemStatus),
     title: item?.title ?? "",
     subtitle: item?.subtitle ?? "",
-    start: toLocal(item?.start),
-    end: toLocal(item?.end),
+    start: toLocal(item?.start ?? preset?.start),
+    end: toLocal(item?.end ?? preset?.end),
     location: item?.location ?? "",
     cost: String(item?.cost.amount ?? ""),
     confirmation: item?.confirmation ?? "",
@@ -46,7 +46,7 @@ export function ItemModal({ trip, item, actions, onClose }: { trip: Trip; item: 
   };
 
   return (
-    <Modal title={item ? "Edit item" : "Add your own item"} onClose={onClose}>
+    <Modal title={item ? "Edit item" : preset?.start ? "Add to this day" : "Add your own item"} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
         <label className="span-2">
           Title

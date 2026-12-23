@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { offerToItem, type Category, type ItemStatus, type Offer, type SearchResponse, type Trip, type TripInput, type TripItem } from "../../shared/types.ts";
-import { api, type NewItem } from "../api.ts";
+import { api, ApiError, type NewItem } from "../api.ts";
 import { dateRange, daysBetween, money } from "../format.ts";
 import { Icon, type IconName } from "../icons.tsx";
+import { creatorOf, useOthersOn, usePeople, useRefresh } from "../people.tsx";
 import { href, navigate, type WorkspaceTab } from "../router.ts";
 import { Budget } from "./Budget.tsx";
 import { Checklist } from "./Checklist.tsx";
@@ -10,6 +11,7 @@ import { ExportModal } from "./ExportModal.tsx";
 import { Itinerary } from "./Itinerary.tsx";
 import { ItemModal } from "./ItemModal.tsx";
 import { Modal } from "./Modal.tsx";
+import { ShareModal } from "./People.tsx";
 import { SearchPanel, type SearchState } from "./SearchPanel.tsx";
 import { TripBoard } from "./TripBoard.tsx";
 import { TripForm } from "./TripForm.tsx";
@@ -23,13 +25,18 @@ const TABS: { id: WorkspaceTab; label: string; icon: IconName }[] = [
   { id: "checklist", label: "Checklist & notes", icon: "list" },
 ];
 
+export interface NewItemPreset {
+  preset: Partial<Pick<TripItem, "start" | "end" | "status">>;
+}
+
 export interface TripActions {
   saveOffer: (offer: Offer, status?: ItemStatus, extra?: Partial<TripItem>) => Promise<void>;
   addItem: (item: Partial<NewItem>) => Promise<void>;
   updateItem: (itemId: string, patch: Partial<TripItem>) => Promise<void>;
   deleteItem: (itemId: string) => Promise<void>;
   updateTrip: (patch: Partial<Trip>) => Promise<void>;
-  editItem: (item: TripItem | "new") => void;
+  /** Open an item, or a new one with some of it filled in. */
+  editItem: (item: TripItem | NewItemPreset) => void;
   /** Send the trip, or one Workshop plan, to the travel budget. */
   exportPlan: (scenarioId?: string) => void;
 }
@@ -40,11 +47,32 @@ export function Workspace({ id, tab }: { id: string; tab: WorkspaceTab }) {
   const [editingTrip, setEditingTrip] = useState(false);
   // null = closed; "" = the whole trip; otherwise a Workshop plan's id.
   const [exporting, setExporting] = useState<string | null>(null);
-  const [editingItem, setEditingItem] = useState<TripItem | "new" | null>(null);
+  const [editingItem, setEditingItem] = useState<TripItem | NewItemPreset | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [notice, setNotice] = useState("");
+  const { me } = usePeople();
+  const othersOn = useOthersOn();
   // Search state lives here so results survive switching tabs.
   const [search, setSearch] = useState<SearchState>({ category: "flights", params: {}, results: {} as Partial<Record<Category, SearchResponse>> });
 
-  const reload = useCallback(() => api.trip(id).then(setTrip), [id]);
+  // Saves run one at a time. While any is waiting, the page keeps showing your
+  // version, and `server` holds what was last loaded or saved.
+  const server = useRef<Trip | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const pending = useRef(0);
+  const version = useRef(0);
+
+  const show = useCallback((next: Trip) => {
+    server.current = next;
+    setTrip(next);
+  }, []);
+  const reload = useCallback(async () => {
+    const before = version.current;
+    const next = await api.trip(id);
+    // Skip it if something was saved in the meantime: that save loads the trip again.
+    if (pending.current === 0 && version.current === before) show(next);
+  }, [id, show]);
+  useRefresh(reload);
 
   useEffect(() => {
     reload().catch((e) => setError(e.message));
@@ -61,10 +89,16 @@ export function Workspace({ id, tab }: { id: string; tab: WorkspaceTab }) {
   if (!trip) return <p className="muted empty">Loading trip…</p>;
 
   const run = async (op: () => Promise<unknown>) => {
+    pending.current++;
+    version.current++;
+    setNotice("");
+    const work = queue.current.then(op);
+    queue.current = work.catch(() => {});
     try {
-      await op();
+      await work;
     } finally {
-      await reload();
+      pending.current--;
+      if (pending.current === 0) await reload();
     }
   };
 
@@ -73,7 +107,19 @@ export function Workspace({ id, tab }: { id: string; tab: WorkspaceTab }) {
     addItem: (item) => run(() => api.addItem(trip.id, item)),
     updateItem: (itemId, patch) => run(() => api.updateItem(trip.id, itemId, patch)),
     deleteItem: (itemId) => run(() => api.deleteItem(trip.id, itemId)),
-    updateTrip: (patch) => run(() => api.updateTrip(trip.id, patch)),
+    updateTrip: async (patch) => {
+      setTrip((t) => t && { ...t, ...patch });
+      try {
+        await run(async () => {
+          const base = Object.fromEntries((["notes", "checklist", "scenarios"] as const).filter((k) => patch[k] !== undefined).map((k) => [k, server.current![k]]));
+          server.current = await api.updateTrip(trip.id, { ...patch, base });
+        });
+      } catch (e) {
+        // Notes keep your draft and ask; for the rest, show the latest and say so.
+        if (!(e instanceof ApiError) || e.status !== 409 || patch.notes !== undefined) throw e;
+        setNotice(e.message);
+      }
+    },
     editItem: setEditingItem,
     exportPlan: (scenarioId) => setExporting(scenarioId ?? ""),
   };
@@ -95,6 +141,7 @@ export function Workspace({ id, tab }: { id: string; tab: WorkspaceTab }) {
             {trip.origin ? `${trip.origin} → ` : ""}
             {trip.destination} · {dateRange(trip.startDate, trip.endDate)} · {nights} night{nights === 1 ? "" : "s"} · {trip.travelers} traveler
             {trip.travelers === 1 ? "" : "s"}
+            {othersOn(trip) && ` · with ${othersOn(trip)}`}
           </p>
         </div>
         <div className="trip-header-stats">
@@ -116,6 +163,11 @@ export function Workspace({ id, tab }: { id: string; tab: WorkspaceTab }) {
             )}
           </div>
           <div className="trip-header-actions">
+            {creatorOf(trip) === me.id && (
+              <button className="btn btn-ghost" onClick={() => setSharing(true)}>
+                <Icon name="users" size={14} /> Share
+              </button>
+            )}
             <button className="btn btn-ghost" onClick={() => setEditingTrip(true)}>
               Edit trip
             </button>
@@ -125,6 +177,8 @@ export function Workspace({ id, tab }: { id: string; tab: WorkspaceTab }) {
           </div>
         </div>
       </section>
+
+      {notice && <p className="notice" role="alert">{notice}</p>}
 
       <nav className="tabs" aria-label="Trip sections">
         {TABS.map((t) => (
@@ -157,7 +211,7 @@ export function Workspace({ id, tab }: { id: string; tab: WorkspaceTab }) {
               setEditingTrip(false);
             }}
           />
-          <div className="danger-zone">
+          {creatorOf(trip) === me.id && <div className="danger-zone">
             <button
               className="btn btn-danger"
               onClick={async () => {
@@ -168,13 +222,15 @@ export function Workspace({ id, tab }: { id: string; tab: WorkspaceTab }) {
             >
               <Icon name="trash" size={16} /> Delete trip
             </button>
-          </div>
+          </div>}
         </Modal>
       )}
 
-      {exporting !== null && <ExportModal trip={trip} plan={exporting} onDone={setTrip} onClose={() => setExporting(null)} />}
+      {exporting !== null && <ExportModal trip={trip} plan={exporting} onDone={show} onClose={() => setExporting(null)} />}
 
-      {editingItem && <ItemModal trip={trip} item={editingItem === "new" ? null : editingItem} actions={actions} onClose={() => setEditingItem(null)} />}
+      {sharing && <ShareModal trip={trip} onDone={show} onClose={() => setSharing(false)} />}
+
+      {editingItem && <ItemModal trip={trip} item={"preset" in editingItem ? null : editingItem} preset={"preset" in editingItem ? editingItem.preset : undefined} actions={actions} onClose={() => setEditingItem(null)} />}
     </div>
   );
 }

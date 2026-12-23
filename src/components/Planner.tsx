@@ -5,6 +5,7 @@ import { api } from "../api.ts";
 import { daysBetween, money, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { ExportModal } from "./ExportModal.tsx";
+import { useRefresh } from "../people.tsx";
 import { HomeFinder } from "./HomeFinder.tsx";
 import { PlannerSettings } from "./PlannerSettings.tsx";
 import { PlannerTripModal } from "./PlannerTripModal.tsx";
@@ -34,20 +35,28 @@ export function Planner() {
   const [editing, setEditing] = useState<Trip | "new" | null>(null);
   const [exporting, setExporting] = useState<Trip | null>(null);
   // Saves run one at a time, so quick clicks can't land out of order.
+  const pending = useRef(0);
+  const version = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const load = useCallback(async () => {
+    const before = version.current;
     const [t, p] = await Promise.all([api.trips(), api.planner()]);
+    // Skip it if something was saved in the meantime; the next refresh catches up.
+    if (pending.current || version.current !== before) return;
     setTrips(t);
     setPlanner(p);
   }, []);
   useEffect(() => {
     load().catch((e) => setError(e.message));
   }, [load]);
+  useRefresh(load);
 
   const enqueue = (work: () => Promise<unknown>) => {
     setError("");
-    const run = queue.current.then(work);
+    pending.current++;
+    version.current++;
+    const run = queue.current.then(work).finally(() => pending.current--);
     queue.current = run.catch(async (e) => {
       setError(`Couldn't save: ${(e as Error).message}`);
       await load().catch(() => {});
@@ -147,7 +156,7 @@ export function Planner() {
       </div>
 
       {settings && <PlannerSettings year={year} planner={planner} actions={actions} onClose={() => setSettings(false)} />}
-      {exporting && <ExportModal trip={exporting} asNew onDone={(done) => setTrips((list) => list && list.map((t) => (t.id === done.id ? done : t)))} onClose={() => setExporting(null)} />}
+      {exporting && <ExportModal trip={exporting} asNew onDone={(done) => setTrips((list) => list && list.map((t) => (t.id === done.id ? { ...t, ...done } : t)))} onClose={() => setExporting(null)} />}
       {editing && <PlannerTripModal trip={editing === "new" ? null : editing} year={year} planner={planner} actions={actions} onClose={() => setEditing(null)} />}
     </div>
   );
