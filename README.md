@@ -83,6 +83,7 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
   - **Trips:** each trip's dates, PTO cost, PTO left afterwards, booking status, next cancellation deadline, points and credits. Untick a trip to see the year without it. Click a day to switch it between PTO, half a day and working remotely.
   - **Conflicts:** which trip runs short of PTO and which earlier trips used it, overlapping dates, points promised twice, and credits about to expire. Each has a button to try the year without one of the trips.
   - **Most days at home:** the dates that give the most days at home, for one trip or spread over several, given how much PTO you'll spend. Work-from-home days (Monday and Friday unless you change them) are free on trips home, so Thursday evening to Monday is 4 days for no PTO, and 3 PTO days make it 11. **Add** puts the dates in the plan.
+  - **Export:** creates the trip as a new one on the travel budget. It only happens when you press the button, never changes trips already there, and leaves out PTO, points and credits.
   - **Set up:** **PTO & work days** holds your PTO (all on January 1, or earned monthly), days to keep in reserve, work-from-home days and paid holidays. Only the six most common US holidays start ticked, so check the list. Cancellation dates go on each trip item, under **Free cancellation until**.
 - **Trips:** destination, dates, travelers and budget. Every search form is pre-filled from these.
 - **Search & save:** tabs for Flights, Stays, Activities, Cars and Dining. Categories with a live source show results you can sort, filter by tag and max price, and open for details; you can also tick up to 4 results and **compare** them side by side. Categories without one link out to the same search on real sites.
@@ -166,7 +167,7 @@ On any trip, **Export to travel budget** sends it to [travel.jascui.com](https:/
 
 Booked stays and cars win a day over shortlisted ones. Each event's notes carry the confirmation number, cost and provider.
 
-Exporting again updates the same trip: it removes the events and ideas the last export added, clears the stay/car fields of days it no longer covers, and writes the current plan. Anything you added on the travel budget yourself stays. If you deleted the trip there, the next export creates a new one.
+Exporting again from the trip's own page updates the same trip (from the Planner, **Export** always creates a new one): it removes the events and ideas the last export added, clears the stay/car fields of days it no longer covers, and writes the current plan. Anything you added on the travel budget yourself stays. If you deleted the trip there, the next export creates a new one.
 
 To add another provider, implement `SearchProvider` (see `server/providers/index.ts`), map its response into the shared `Offer` shape, and add it to `liveProviders`. A provider is used once all of its `requiredKeys` are set; otherwise its category shows no results, only links to real sites.
 

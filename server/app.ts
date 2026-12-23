@@ -26,7 +26,7 @@ import { searchPlaces } from "./places.ts";
 import { config, type KeyName } from "./config.ts";
 import { checkCell, pruneCells, validateGrid, withDates } from "./grids.ts";
 import { checkConnections, serpApiAccount } from "./providers/check.ts";
-import { exportTrip, TravelBudgetError, travelBudgetBase, type TravelBudgetOptions } from "./travelBudget.ts";
+import { exportAsNew, exportTrip, TravelBudgetError, travelBudgetBase, type TravelBudgetOptions } from "./travelBudget.ts";
 import { DEFAULT_PLANNER } from "../shared/planner.ts";
 import { isValidDate } from "./dates.ts";
 import { searchValidators, validatePlan, validatePlanner, validateTripInput, ValidationError } from "./validate.ts";
@@ -364,7 +364,8 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     const scenario = typeof body.scenarioId === "string" && body.scenarioId ? trip.scenarios.find((s) => s.id === body.scenarioId) : undefined;
     if (body.scenarioId && !scenario) throw new NotFound("That plan no longer exists");
     try {
-      const link = await exportTrip(scenario ? { ...applyScenario(trip, scenario), name: `${trip.name} · ${scenario.name}` } : trip, { ...travelBudget, username, password });
+      // The Planner only ever creates trips there; the trip page updates what it exported before.
+      const link = await (body.asNew === true ? exportAsNew : exportTrip)(scenario ? { ...applyScenario(trip, scenario), name: `${trip.name} · ${scenario.name}` } : trip, { ...travelBudget, username, password });
       res.json(await touch({ ...trip, travelBudget: link }));
     } catch (err) {
       if (err instanceof TravelBudgetError && err.partial) await touch({ ...trip, travelBudget: err.partial });

@@ -21,7 +21,7 @@ function booking(trip: Trip): { label: string; tone: string } {
   return missing.length ? { label: `${missing.join(" & ")} not booked`, tone: "status-shortlisted" } : { label: `${booked.length} booked`, tone: "status-booked" };
 }
 
-export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit }: { trips: Trip[]; planner: Planner; ledger: PtoLedger; cal: WorkCalendar; actions: PlannerActions; onEdit: (trip: Trip) => void }) {
+export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit, onExport }: { trips: Trip[]; planner: Planner; ledger: PtoLedger; cal: WorkCalendar; actions: PlannerActions; onEdit: (trip: Trip) => void; onExport: (trip: Trip) => void }) {
   return (
     <section className="card planner-trips">
       <h2>Trips</h2>
@@ -110,9 +110,14 @@ export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit }: {
                 <span className="muted small">PTO {cost === 1 ? "day" : "days"}</span>
                 {row?.left !== undefined && <span className={`small ${row.left < 0 && row.cost > 0 ? "error" : "muted"}`}>{row.left < 0 ? `${-row.left} short` : `${row.left} left after`}</span>}
               </div>
-              <button className="btn btn-ghost btn-sm" onClick={() => onEdit(trip)}>
-                Edit
-              </button>
+              <div className="planner-trip-buttons">
+                <button className="btn btn-ghost btn-sm" onClick={() => onEdit(trip)}>
+                  Edit
+                </button>
+                <button className="btn btn-ghost btn-sm" title="Create this trip on the travel budget" onClick={() => onExport(trip)}>
+                  Export
+                </button>
+              </div>
             </article>
           );
         })}

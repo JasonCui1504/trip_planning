@@ -59,7 +59,7 @@ export const api = {
   planner: () => request<Planner>("GET", "/api/planner"),
   updatePlanner: (patch: Partial<Planner>) => request<Planner>("PATCH", "/api/planner", patch),
   travelBudget: () => request<{ url: string; savedLogin: boolean }>("GET", "/api/travel-budget"),
-  exportTravelBudget: (id: string, login: { username?: string; password?: string; scenarioId?: string }) =>
+  exportTravelBudget: (id: string, login: { username?: string; password?: string; scenarioId?: string; asNew?: boolean }) =>
     request<Trip>("POST", `/api/trips/${id}/export/travel-budget`, login),
 
   addItem: (tripId: string, item: Partial<NewItem>) => request<TripItem>("POST", `/api/trips/${tripId}/items`, item),

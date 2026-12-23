@@ -228,6 +228,26 @@ async function connect({ url, username, password, fetch: fetchImpl = fetch }: Tr
   return { base, call, tripExists };
 }
 
+/**
+ * Put the trip on the travel budget as a brand-new trip, whether or not it was
+ * exported before. Only ever adds: no existing trip there is read or changed.
+ * If it fails partway, the unfinished new trip is removed again.
+ */
+export async function exportAsNew(trip: Trip, options: TravelBudgetOptions): Promise<TravelBudgetLink> {
+  try {
+    return await exportTrip({ ...trip, travelBudget: undefined }, options);
+  } catch (err) {
+    if (!(err instanceof TravelBudgetError) || !err.partial) throw err;
+    const { tripId, url } = err.partial;
+    try {
+      await (await connect(options)).call("DELETE", `/api/trips/${tripId}`);
+    } catch {
+      throw new TravelBudgetError(`${err.message}. An unfinished copy is at ${url}; delete it there before trying again.`);
+    }
+    throw new TravelBudgetError(`${err.message}. Nothing was added.`);
+  }
+}
+
 /** Create or update the trip on the travel budget; returns the link to store on the trip. */
 export async function exportTrip(trip: Trip, options: TravelBudgetOptions): Promise<TravelBudgetLink> {
   const plan = buildPlan(trip);
@@ -240,8 +260,6 @@ export async function exportTrip(trip: Trip, options: TravelBudgetOptions): Prom
     await call("PUT", `/api/trips/${tripId}`, plan.trip);
   } else {
     tripId = (await call<{ id: number }>("POST", "/api/trips", plan.trip)).id;
-    // The doc is written once, so notes added on the site aren't overwritten by later exports.
-    await call("PUT", `/api/trips/${tripId}`, { ...plan.trip, doc: plan.doc });
   }
 
   const link: TravelBudgetLink = { tripId, url: `${base}/trips/${tripId}`, eventIds: [], ideaIds: [], days: [], exportedAt: new Date().toISOString() };
@@ -249,6 +267,8 @@ export async function exportTrip(trip: Trip, options: TravelBudgetOptions): Prom
   const oldEvents = [...(previous?.eventIds ?? [])];
   const oldIdeas = [...(previous?.ideaIds ?? [])];
   try {
+    // The doc is written once, so notes added on the site aren't overwritten by later exports.
+    if (!previous) await call("PUT", `/api/trips/${tripId}`, { ...plan.trip, doc: plan.doc });
     if (previous) {
       while (oldEvents.length) {
         await call("DELETE", `/api/events/${oldEvents[0]}`);

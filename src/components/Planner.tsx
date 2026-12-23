@@ -4,6 +4,7 @@ import { daysThere, overlaps, planOf, ptoLedger, ptoShortfall, workCalendar } fr
 import { api } from "../api.ts";
 import { daysBetween, money, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
+import { ExportModal } from "./ExportModal.tsx";
 import { HomeFinder } from "./HomeFinder.tsx";
 import { PlannerSettings } from "./PlannerSettings.tsx";
 import { PlannerTripModal } from "./PlannerTripModal.tsx";
@@ -31,6 +32,7 @@ export function Planner() {
   const [year, setYear] = useState(() => Number(today().slice(0, 4)) + (today().slice(5, 7) === "12" ? 1 : 0));
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState<Trip | "new" | null>(null);
+  const [exporting, setExporting] = useState<Trip | null>(null);
   // Saves run one at a time, so quick clicks can't land out of order.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -136,7 +138,7 @@ export function Planner() {
 
       <Conflicts trips={trips} inYear={inYear} planner={planner} short={ptoShortfall(ledger)} actions={actions} />
 
-      <PlannerTrips trips={inYear} planner={planner} ledger={ledger} cal={cal} actions={actions} onEdit={setEditing} />
+      <PlannerTrips trips={inYear} planner={planner} ledger={ledger} cal={cal} actions={actions} onEdit={setEditing} onExport={setExporting} />
       <YearCalendar year={year} trips={inYear} cal={cal} />
       <HomeFinder key={year} year={year} trips={trips} planner={planner} ledger={ledger} cal={cal} actions={actions} />
       <div className="planner-rewards">
@@ -145,6 +147,7 @@ export function Planner() {
       </div>
 
       {settings && <PlannerSettings year={year} planner={planner} actions={actions} onClose={() => setSettings(false)} />}
+      {exporting && <ExportModal trip={exporting} asNew onDone={(done) => setTrips((list) => list && list.map((t) => (t.id === done.id ? done : t)))} onClose={() => setExporting(null)} />}
       {editing && <PlannerTripModal trip={editing === "new" ? null : editing} year={year} planner={planner} actions={actions} onClose={() => setEditing(null)} />}
     </div>
   );
