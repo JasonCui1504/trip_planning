@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Planner, Trip } from "../../shared/types.ts";
-import { addDays, bestStays, daysThere, eachDay, planOf, planVisits, spareBy, stayToTrip, type HomeSearch, type HomeWindow, type PtoLedger, type WorkCalendar } from "../../shared/planner.ts";
+import { addDays, bestStays, daysThere, eachDay, planOf, planVisits, sickOn, spareBy, stayToTrip, type HomeSearch, type HomeWindow, type PtoLedger, type WorkCalendar } from "../../shared/planner.ts";
 import { longDate, today } from "../format.ts";
 import { plural, type PlannerActions } from "./Planner.tsx";
 import { blockedBy } from "./PlannerTrips.tsx";
@@ -23,7 +23,8 @@ export function HomeFinder({ year, trips, planner, ledger, cal, actions }: { yea
   const [adding, setAdding] = useState(false);
 
   const valid = from >= earliest && to <= `${year}-12-31` && from <= to;
-  const blocked = useMemo(() => blockedBy(trips), [trips]);
+  // Sick days are for recovering, not flying.
+  const blocked = useMemo(() => new Set([...blockedBy(trips), ...Object.keys(cal.marks).filter((d) => sickOn(cal, d) > 0)]), [trips, cal]);
   const search: HomeSearch = { cal, from, to, year, maxDays, blocked };
   const ptoYear = planner.pto[year];
 
@@ -119,7 +120,7 @@ export function HomeFinder({ year, trips, planner, ledger, cal, actions }: { yea
           </button>
         </div>
       </div>
-      <p className="muted small">Assumes you fly after work and work remotely on your work-from-home days, so only the other weekdays use PTO. Dates taken by trips in your plan are skipped.</p>
+      <p className="muted small">Assumes you fly after work and work remotely on your work-from-home days, so only the other weekdays use PTO. Trips in your plan and sick days are skipped.</p>
       <div className="search-form">
         <label>
           From

@@ -341,7 +341,7 @@ export interface TripDay {
   date: string;
   type: DayType;
   /** "off" = weekend or holiday; "work" = working remotely; "travel" = working, then or before travelling. */
-  state: "off" | "pto" | "half" | "work" | "travel";
+  state: "off" | "pto" | "half" | "work" | "travel" | "sick" | "half-sick";
   pto: number;
 }
 
@@ -393,6 +393,9 @@ export interface CardCredit {
   used: boolean;
 }
 
+/** A workday taken off on the Planner's calendar. */
+export type DayMark = "pto" | "half" | "sick" | "half-sick";
+
 /** Everything the Planner page needs besides the trips themselves. */
 export interface Planner {
   /** Where "going home" is, and where you leave from. */
@@ -405,6 +408,10 @@ export interface Planner {
   extraHolidays: { date: string; name: string }[];
   /** By year, e.g. "2027". Missing until you enter it. */
   pto: Record<string, PtoYear>;
+  /** Sick days by year, a balance of their own. Never shown to anyone else. */
+  sick: Record<string, { days: number; perMonth: number }>;
+  /** Days marked on the calendar, by date. A trip's own PTO isn't here, only days outside trips and sick days. */
+  daysOff: Record<string, DayMark>;
   programs: PointsProgram[];
   credits: CardCredit[];
 }

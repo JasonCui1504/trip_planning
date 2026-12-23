@@ -4,6 +4,7 @@ import { daysThere, overlaps, planOf, ptoLedger, ptoShortfall, workCalendar } fr
 import { api } from "../api.ts";
 import { daysBetween, money, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
+import { DaysOffCalendar } from "./DaysOffCalendar.tsx";
 import { ExportModal } from "./ExportModal.tsx";
 import { useRefresh } from "../people.tsx";
 import { HomeFinder } from "./HomeFinder.tsx";
@@ -11,7 +12,6 @@ import { PlannerSettings } from "./PlannerSettings.tsx";
 import { PlannerTripModal } from "./PlannerTripModal.tsx";
 import { PlannerTrips } from "./PlannerTrips.tsx";
 import { Credits, Points } from "./Rewards.tsx";
-import { YearCalendar } from "./YearCalendar.tsx";
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -147,8 +147,8 @@ export function Planner() {
 
       <Conflicts trips={trips} inYear={inYear} planner={planner} short={ptoShortfall(ledger)} actions={actions} />
 
+      <DaysOffCalendar year={year} trips={trips} planner={planner} actions={actions} onSettings={() => setSettings(true)} />
       <PlannerTrips trips={inYear} planner={planner} ledger={ledger} cal={cal} actions={actions} onEdit={setEditing} onExport={setExporting} />
-      <YearCalendar year={year} trips={inYear} cal={cal} />
       <HomeFinder key={year} year={year} trips={trips} planner={planner} ledger={ledger} cal={cal} actions={actions} />
       <div className="planner-rewards">
         <Points planner={planner} trips={trips} actions={actions} />
@@ -192,9 +192,12 @@ function Conflicts({ trips, inYear, planner, short, actions }: { trips: Trip[]; 
             <strong>
               {short.trip.name} is {plural(short.short, "PTO day")} short.
             </strong>{" "}
+            {short.loose > 0 && `Days off on the calendar before it use ${plural(short.loose, "day")}. `}
             {short.others.length
               ? `Earlier trips use ${short.others.map((o) => `${plural(o.cost, "day")} (${o.trip.name})`).join(", ")}. ${short.others.some((o) => o.enough) ? "" : "No single one of them covers it."}`
-              : "No earlier trip is using PTO, so it needs to be shorter or later."}
+              : short.loose > 0
+                ? ""
+                : "No earlier trip is using PTO, so it needs to be shorter or later."}
           </p>
           <div className="conflict-actions">{[...short.others.filter((o) => o.enough || !short.others.some((x) => x.enough)).map((o) => o.trip), short.trip].map(skip)}</div>
         </div>

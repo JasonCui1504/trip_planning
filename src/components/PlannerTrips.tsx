@@ -4,7 +4,7 @@ import { dateRange, longDate, money, shortDate } from "../format.ts";
 import { href } from "../router.ts";
 import { deadlines, plural, type PlannerActions } from "./Planner.tsx";
 
-export const STATE_LABEL: Record<TripDay["state"], string> = { off: "Day off", pto: "PTO", half: "Half PTO", work: "Working remotely", travel: "Working, then travelling" };
+export const STATE_LABEL: Record<TripDay["state"], string> = { off: "Day off", pto: "PTO", half: "Half PTO", work: "Working remotely", travel: "Working, then travelling", sick: "Sick day", "half-sick": "Half sick day" };
 const NEXT: Record<DayChoice, DayChoice> = { pto: "half", half: "work", work: "pto" };
 
 /** Days other included trips take up. */
@@ -80,9 +80,9 @@ export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit, onE
                   {days.map((d) => {
                     const label = `${longDate(d.date)}: ${cal.holidays.get(d.date) ?? STATE_LABEL[d.state]}`;
                     const text = narrowDay(d.date);
-                    const fixed = d.state === "off" || d.state === "travel";
+                    const fixed = d.state !== "pto" && d.state !== "half" && d.state !== "work";
                     return fixed ? (
-                      <span key={d.date} className={`day-chip day-${d.state}`} title={label} role="img" aria-label={label}>
+                      <span key={d.date} className={`day-chip day-${d.state}`} title={d.state.includes("sick") ? `${label}. Change it on the calendar.` : label} role="img" aria-label={label}>
                         {text}
                       </span>
                     ) : (
