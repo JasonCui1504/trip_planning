@@ -8,7 +8,7 @@ import { Modal } from "./Modal.tsx";
  * Send the trip to the travel budget at travel.jascui.com. A login typed here is
  * used for this export only; the server can also keep one in its env vars.
  */
-export function ExportModal({ trip, plan: initialPlan = "", onDone, onClose }: { trip: Trip; plan?: string; onDone: (trip: Trip) => void; onClose: () => void }) {
+export function ExportModal({ trip, plan: initialPlan = "", asNew = false, onDone, onClose }: { trip: Trip; plan?: string; /** Always create a new trip there, never update an earlier export. */ asNew?: boolean; onDone: (trip: Trip) => void; onClose: () => void }) {
   const [info, setInfo] = useState<{ url: string; savedLogin: boolean } | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -33,7 +33,7 @@ export function ExportModal({ trip, plan: initialPlan = "", onDone, onClose }: {
     setBusy(true);
     setError("");
     try {
-      const updated = await api.exportTravelBudget(trip.id, { ...(info?.savedLogin && !username ? {} : { username, password }), scenarioId: planId || undefined });
+      const updated = await api.exportTravelBudget(trip.id, { ...(info?.savedLogin && !username ? {} : { username, password }), scenarioId: planId || undefined, asNew });
       setResult(updated);
       onDone(updated);
     } catch (err) {
@@ -63,7 +63,21 @@ export function ExportModal({ trip, plan: initialPlan = "", onDone, onClose }: {
       ) : (
         <form className="form-grid" onSubmit={submit}>
           <p className="muted span-2">
-            {link ? (
+            {asNew ? (
+              <>
+                Creates a new trip on {info ? new URL(info.url).host : "travel.jascui.com"} and changes nothing that's already there. PTO, points and credits aren't sent.
+                {link && (
+                  <>
+                    {" "}
+                    You already exported this one on {new Date(link.exportedAt).toLocaleDateString()} (
+                    <a href={link.url} target="_blank" rel="noreferrer">
+                      open it
+                    </a>
+                    ), so this makes a second copy.
+                  </>
+                )}
+              </>
+            ) : link ? (
               <>
                 Updates the{" "}
                 <a href={link.url} target="_blank" rel="noreferrer">
@@ -104,7 +118,7 @@ export function ExportModal({ trip, plan: initialPlan = "", onDone, onClose }: {
               Cancel
             </button>
             <button className="btn btn-primary" disabled={busy || !info}>
-              {busy ? "Exporting…" : link ? "Update export" : "Export"}
+              {busy ? "Exporting…" : asNew ? "Create trip" : link ? "Update export" : "Export"}
             </button>
           </div>
         </form>

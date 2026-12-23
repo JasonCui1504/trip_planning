@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { PriceGrid, Trip, Watch } from "../shared/types.ts";
+import type { Planner, PriceGrid, Trip, Watch } from "../shared/types.ts";
 
 /** Small cached blobs (e.g. the Chase Edit hotel list), with when they were saved. */
 export interface CacheStore {
@@ -22,6 +22,8 @@ export interface Store extends CacheStore {
   getGrid(id: string): Promise<PriceGrid | undefined>;
   saveGrid(grid: PriceGrid): Promise<PriceGrid>;
   removeGrid(id: string): Promise<boolean>;
+  getPlanner(): Promise<Planner | undefined>;
+  savePlanner(planner: Planner): Promise<Planner>;
 }
 
 /** Older records predate some fields; fill in defaults. */
@@ -36,6 +38,7 @@ export class TripStore implements Store {
   private trips = new Map<string, Trip>();
   private watches = new Map<string, Watch>();
   private grids = new Map<string, PriceGrid>();
+  private planner: Planner | undefined;
   private loaded: Promise<void> | null = null;
   private writing: Promise<void> = Promise.resolve();
 
@@ -45,10 +48,11 @@ export class TripStore implements Store {
     this.loaded ??= (async () => {
       if (!this.file) return;
       try {
-        const raw = JSON.parse(await readFile(this.file, "utf8")) as { trips?: Trip[]; watches?: Watch[]; grids?: PriceGrid[] };
+        const raw = JSON.parse(await readFile(this.file, "utf8")) as { trips?: Trip[]; watches?: Watch[]; grids?: PriceGrid[]; planner?: Planner };
         for (const trip of raw.trips ?? []) this.trips.set(trip.id, upgradeTrip(trip));
         for (const watch of raw.watches ?? []) this.watches.set(watch.id, watch);
         for (const grid of raw.grids ?? []) this.grids.set(grid.id, grid);
+        this.planner = raw.planner;
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       }
@@ -59,7 +63,7 @@ export class TripStore implements Store {
   private persist(): Promise<void> {
     const file = this.file;
     if (!file) return Promise.resolve();
-    const snapshot = JSON.stringify({ trips: [...this.trips.values()], watches: [...this.watches.values()], grids: [...this.grids.values()] }, null, 2);
+    const snapshot = JSON.stringify({ trips: [...this.trips.values()], watches: [...this.watches.values()], grids: [...this.grids.values()], planner: this.planner }, null, 2);
     // Serialize writes and write-then-rename so a crash never leaves a half file.
     this.writing = this.writing.then(async () => {
       await mkdir(dirname(file), { recursive: true });
@@ -139,6 +143,18 @@ export class TripStore implements Store {
     const existed = this.grids.delete(id);
     if (existed) await this.persist();
     return existed;
+  }
+
+  async getPlanner(): Promise<Planner | undefined> {
+    await this.load();
+    return this.planner;
+  }
+
+  async savePlanner(planner: Planner): Promise<Planner> {
+    await this.load();
+    this.planner = planner;
+    await this.persist();
+    return planner;
   }
 
   async getCache(key: string) {

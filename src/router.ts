@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 export type WorkspaceTab = "search" | "workshop" | "itinerary" | "budget" | "checklist";
 
-export type Route = { page: "home" } | { page: "watch" } | { page: "setup" } | { page: "prices"; id?: string } | { page: "trip"; id: string; tab: WorkspaceTab };
+export type Route = { page: "home" } | { page: "watch" } | { page: "setup" } | { page: "planner" } | { page: "prices"; id?: string } | { page: "trip"; id: string; tab: WorkspaceTab };
 
 const TABS: WorkspaceTab[] = ["search", "workshop", "itinerary", "budget", "checklist"];
 
@@ -10,6 +10,7 @@ function parse(hash: string): Route {
   const [, page, id, tab] = hash.replace(/^#/, "").split("/");
   if (page === "watch") return { page: "watch" };
   if (page === "setup") return { page: "setup" };
+  if (page === "planner") return { page: "planner" };
   if (page === "prices") return { page: "prices", id: id || undefined };
   if (page === "trip" && id) return { page: "trip", id, tab: TABS.includes(tab as WorkspaceTab) ? (tab as WorkspaceTab) : "search" };
   return { page: "home" };
@@ -19,6 +20,7 @@ export function href(route: Route): string {
   if (route.page === "home") return "#/";
   if (route.page === "watch") return "#/watch";
   if (route.page === "setup") return "#/setup";
+  if (route.page === "planner") return "#/planner";
   if (route.page === "prices") return route.id ? `#/prices/${route.id}` : "#/prices";
   return `#/trip/${route.id}/${route.tab}`;
 }

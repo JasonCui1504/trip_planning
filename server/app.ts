@@ -26,8 +26,10 @@ import { searchPlaces } from "./places.ts";
 import { config, type KeyName } from "./config.ts";
 import { checkCell, pruneCells, validateGrid, withDates } from "./grids.ts";
 import { checkConnections, serpApiAccount } from "./providers/check.ts";
-import { exportTrip, TravelBudgetError, travelBudgetBase, type TravelBudgetOptions } from "./travelBudget.ts";
-import { searchValidators, validateTripInput, ValidationError } from "./validate.ts";
+import { exportAsNew, exportTrip, TravelBudgetError, travelBudgetBase, type TravelBudgetOptions } from "./travelBudget.ts";
+import { DEFAULT_PLANNER } from "../shared/planner.ts";
+import { isValidDate } from "./dates.ts";
+import { searchValidators, validatePlan, validatePlanner, validateTripInput, ValidationError } from "./validate.ts";
 
 const DEFAULT_CHECKLIST = [
   "Check passport / ID expiry",
@@ -280,6 +282,16 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     res.status(204).end();
   });
 
+  // ----- Planner: PTO, points and credits shared by all trips -----
+
+  app.get("/api/planner", async (_req, res) => {
+    res.json({ ...DEFAULT_PLANNER, ...(await store.getPlanner()) });
+  });
+
+  app.patch("/api/planner", async (req, res) => {
+    res.json(await store.savePlanner(validatePlanner(req.body ?? {}, { ...DEFAULT_PLANNER, ...(await store.getPlanner()) })));
+  });
+
   // ----- Trips -----
 
   app.get("/api/trips", async (_req, res) => {
@@ -303,6 +315,7 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
       items: [],
       scenarios: [],
       checklist: DEFAULT_CHECKLIST.map((text) => ({ id: randomUUID(), text, done: false })),
+      ...(req.body?.plan !== undefined && { plan: validatePlan(req.body.plan) }),
       createdAt: now(),
       updatedAt: now(),
     };
@@ -324,6 +337,7 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
         .filter((c) => typeof c.text === "string" && c.text.trim())
         .map((c) => ({ id: typeof c.id === "string" ? c.id : randomUUID(), text: c.text!.trim(), done: Boolean(c.done) }));
     }
+    if (body.plan !== undefined) next.plan = validatePlan(body.plan);
     if (body.scenarios !== undefined) next.scenarios = validateScenarios(body.scenarios, next);
     res.json(await touch(next));
   });
@@ -350,7 +364,8 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     const scenario = typeof body.scenarioId === "string" && body.scenarioId ? trip.scenarios.find((s) => s.id === body.scenarioId) : undefined;
     if (body.scenarioId && !scenario) throw new NotFound("That plan no longer exists");
     try {
-      const link = await exportTrip(scenario ? { ...applyScenario(trip, scenario), name: `${trip.name} · ${scenario.name}` } : trip, { ...travelBudget, username, password });
+      // The Planner only ever creates trips there; the trip page updates what it exported before.
+      const link = await (body.asNew === true ? exportAsNew : exportTrip)(scenario ? { ...applyScenario(trip, scenario), name: `${trip.name} · ${scenario.name}` } : trip, { ...travelBudget, username, password });
       res.json(await touch({ ...trip, travelBudget: link }));
     } catch (err) {
       if (err instanceof TravelBudgetError && err.partial) await touch({ ...trip, travelBudget: err.partial });
@@ -387,6 +402,10 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
         if (typeof body[key] !== "string") throw new ValidationError(`"${key}" must be a string`);
         out[key] = body[key] as string;
       }
+    }
+    if (has("cancelBy")) {
+      if (body.cancelBy !== "" && !isValidDate(body.cancelBy)) throw new ValidationError(`"cancelBy" must be a date like 2026-05-01`);
+      out.cancelBy = (body.cancelBy as string) || undefined;
     }
     if (has("moments")) {
       const moments = body.moments as { label?: unknown; at?: unknown }[];

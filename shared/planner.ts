@@ -1,0 +1,311 @@
+// The planner's arithmetic: what each trip costs in PTO, whether the year adds
+// up, and which dates give the most days at home. Pure functions, no I/O.
+
+import type { Planner, PtoYear, Trip, TripPlan } from "./types.ts";
+
+export const addDays = (date: string, n: number): string => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+export const weekday = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay();
+export const eachDay = (start: string, end: string): string[] => {
+  const out: string[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) out.push(d);
+  return out;
+};
+
+// ---------- Holidays ----------
+
+/** nth weekday of a month (month 1–12); n = -1 for the last one. */
+function nth(year: number, month: number, day: number, n: number): string {
+  if (n < 0) {
+    const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+    return addDays(last, -((weekday(last) - day + 7) % 7));
+  }
+  const first = `${year}-${String(month).padStart(2, "0")}-01`;
+  return addDays(first, ((day - weekday(first) + 7) % 7) + (n - 1) * 7);
+}
+
+export const US_HOLIDAYS: { key: string; name: string; on: (year: number) => string }[] = [
+  { key: "new-year", name: "New Year's Day", on: (y) => `${y}-01-01` },
+  { key: "mlk", name: "MLK Day", on: (y) => nth(y, 1, 1, 3) },
+  { key: "presidents", name: "Presidents' Day", on: (y) => nth(y, 2, 1, 3) },
+  { key: "memorial", name: "Memorial Day", on: (y) => nth(y, 5, 1, -1) },
+  { key: "juneteenth", name: "Juneteenth", on: (y) => `${y}-06-19` },
+  { key: "july-4", name: "Independence Day", on: (y) => `${y}-07-04` },
+  { key: "labor", name: "Labor Day", on: (y) => nth(y, 9, 1, 1) },
+  { key: "columbus", name: "Columbus / Indigenous Peoples' Day", on: (y) => nth(y, 10, 1, 2) },
+  { key: "veterans", name: "Veterans Day", on: (y) => `${y}-11-11` },
+  { key: "thanksgiving", name: "Thanksgiving", on: (y) => nth(y, 11, 4, 4) },
+  { key: "day-after-thanksgiving", name: "Day after Thanksgiving", on: (y) => addDays(nth(y, 11, 4, 4), 1) },
+  { key: "christmas-eve", name: "Christmas Eve", on: (y) => `${y}-12-24` },
+  { key: "christmas", name: "Christmas Day", on: (y) => `${y}-12-25` },
+];
+
+/** Weekend holidays are taken on the nearest weekday: Saturday's on Friday, Sunday's on Monday. */
+const observed = (date: string) => addDays(date, weekday(date) === 6 ? -1 : weekday(date) === 0 ? 1 : 0);
+
+/** Paid holidays as the days you actually get off, date → name. */
+export function holidayMap(planner: Planner, years: number[]): Map<string, string> {
+  const out = new Map<string, string>();
+  // One year either side: a Saturday New Year's Day is observed on December 31.
+  for (const year of new Set(years.flatMap((y) => [y - 1, y, y + 1])))
+    for (const h of US_HOLIDAYS)
+      if (planner.holidays.includes(h.key)) {
+        const actual = h.on(year);
+        const day = observed(actual);
+        const name = day === actual ? h.name : `${h.name} (observed)`;
+        // Christmas Eve and an observed Christmas can land on the same day.
+        out.set(day, out.has(day) ? `${out.get(day)}, ${name}` : name);
+      }
+  for (const h of planner.extraHolidays) out.set(h.date, h.name);
+  return out;
+}
+
+export const DEFAULT_PLANNER: Planner = {
+  home: "",
+  base: "",
+  wfhDays: [1, 5],
+  // The six nearly every US employer gives; the rest are opt-in so PTO isn't undercounted.
+  holidays: ["new-year", "memorial", "july-4", "labor", "thanksgiving", "christmas"],
+  extraHolidays: [],
+  pto: {},
+  programs: [],
+  credits: [],
+};
+
+export const DEFAULT_PLAN: TripPlan = { kind: "away", include: true, leaveAfterWork: false, backBeforeWork: false, days: {}, points: [] };
+export const planOf = (trip: Pick<Trip, "plan">): TripPlan => trip.plan ?? DEFAULT_PLAN;
+
+// ---------- What each day is ----------
+
+export type DayType = "weekend" | "holiday" | "wfh" | "office";
+
+export interface WorkCalendar {
+  type: (date: string) => DayType;
+  holidays: Map<string, string>;
+}
+
+export function workCalendar(planner: Planner, years: number[]): WorkCalendar {
+  const holidays = holidayMap(planner, years);
+  return {
+    holidays,
+    type: (date) => {
+      const day = weekday(date);
+      if (day === 0 || day === 6) return "weekend";
+      if (holidays.has(date)) return "holiday";
+      return planner.wfhDays.includes(day) ? "wfh" : "office";
+    },
+  };
+}
+
+export interface TripDay {
+  date: string;
+  type: DayType;
+  /** "off" = weekend or holiday; "work" = working remotely; "travel" = working, then or before travelling. */
+  state: "off" | "pto" | "half" | "work" | "travel";
+  pto: number;
+}
+
+export function tripDays(trip: Pick<Trip, "startDate" | "endDate" | "plan">, cal: WorkCalendar): TripDay[] {
+  const plan = planOf(trip);
+  return eachDay(trip.startDate, trip.endDate).map((date) => {
+    const type = cal.type(date);
+    const day = (state: TripDay["state"], pto = 0): TripDay => ({ date, type, state, pto });
+    if (type === "weekend" || type === "holiday") return day("off");
+    if ((plan.leaveAfterWork && date === trip.startDate) || (plan.backBeforeWork && date === trip.endDate)) return day("travel");
+    const choice = plan.days[date] ?? (plan.kind === "home" && type === "wfh" ? "work" : "pto");
+    return choice === "work" ? day("work") : choice === "half" ? day("half", 0.5) : day("pto", 1);
+  });
+}
+
+export const ptoCost = (days: TripDay[], year?: number) => days.reduce((sum, d) => sum + (year === undefined || d.date.startsWith(`${year}-`) ? d.pto : 0), 0);
+
+/** Full days spent at the destination: not the evening you leave after work, nor the morning you're back. */
+export function daysThere(trip: Pick<Trip, "startDate" | "endDate" | "plan">): string[] {
+  const plan = planOf(trip);
+  return eachDay(plan.leaveAfterWork ? addDays(trip.startDate, 1) : trip.startDate, plan.backBeforeWork ? addDays(trip.endDate, -1) : trip.endDate);
+}
+
+// ---------- The year's PTO ----------
+
+/** PTO you can use on a date: January 1's days, plus what's been earned since, less the reserve. */
+export const ptoAvailable = (pto: PtoYear, date: string) => pto.days + pto.perMonth * (Number(date.slice(5, 7)) - 1) - pto.reserve;
+
+export interface LedgerRow {
+  trip: Trip;
+  cost: number;
+  /** Left after this trip, counting only what's earned by then. Undefined until the year's PTO is entered. */
+  left?: number;
+}
+
+export interface PtoLedger {
+  rows: LedgerRow[];
+  used: number;
+  /** By December, everything earned less everything planned. */
+  left?: number;
+}
+
+export function ptoLedger(trips: Trip[], planner: Planner, cal: WorkCalendar, year: number): PtoLedger {
+  const pto = planner.pto[year];
+  let used = 0;
+  const rows = trips
+    .filter((t) => planOf(t).include && t.startDate <= `${year}-12-31` && t.endDate >= `${year}-01-01`)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))
+    .map((trip) => {
+      const cost = ptoCost(tripDays(trip, cal), year);
+      used += cost;
+      const start = trip.startDate < `${year}-01-01` ? `${year}-01-01` : trip.startDate;
+      return { trip, cost, left: pto && ptoAvailable(pto, start) - used };
+    });
+  return { rows, used, left: pto && ptoAvailable(pto, `${year}-12-31`) - used };
+}
+
+/**
+ * The first trip the PTO doesn't stretch to, and each other trip up to that
+ * point whose days would help cover it.
+ */
+export function ptoShortfall(ledger: PtoLedger): { trip: Trip; short: number; others: { trip: Trip; cost: number; enough: boolean }[] } | null {
+  const i = ledger.rows.findIndex((r) => r.cost > 0 && r.left !== undefined && r.left < 0);
+  if (i < 0) return null;
+  const short = -ledger.rows[i].left!;
+  return {
+    trip: ledger.rows[i].trip,
+    short,
+    others: ledger.rows.slice(0, i).filter((r) => r.cost > 0).map((r) => ({ trip: r.trip, cost: r.cost, enough: r.cost >= short })),
+  };
+}
+
+/** Pairs of trips in the plan that can't both happen because their dates overlap. */
+export function overlaps(trips: Trip[]): [Trip, Trip][] {
+  const list = trips.filter((t) => planOf(t).include).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return list.flatMap((a, i) => list.slice(i + 1).filter((b) => b.startDate < a.endDate || b.startDate === a.startDate || (b.startDate === a.endDate && !planOf(b).leaveAfterWork)).map((b): [Trip, Trip] => [a, b]));
+}
+
+// ---------- Most days at home ----------
+
+/** A stay at home. You fly the evening before `start` (after work) and leave on the evening of `end`. */
+export interface HomeWindow {
+  start: string;
+  end: string;
+  days: number;
+  pto: number;
+  /** Days you'd be working from home rather than off. */
+  wfh: number;
+}
+
+export interface HomeSearch {
+  cal: WorkCalendar;
+  from: string;
+  to: string;
+  /** PTO comes out of this year; a stay can run past it only on days that cost nothing. */
+  year: number;
+  maxDays: number;
+  /** Days already taken by other trips. */
+  blocked?: Set<string>;
+}
+
+const MIN_STAY = 3;
+
+/** Stays starting on `start` worth considering, by PTO used: the longest for each amount, up to `maxPto`. */
+function staysFrom(start: string, maxPto: number, s: HomeSearch): HomeWindow[] {
+  const out = new Map<number, HomeWindow>();
+  const last = s.to === `${s.year}-12-31` ? addDays(s.to, 7) : s.to;
+  if (s.blocked?.has(addDays(start, -1))) return [];
+  let pto = 0;
+  let wfh = 0;
+  let day = start;
+  for (let days = 1; days <= s.maxDays; days++, day = addDays(day, 1)) {
+    if (day > last || s.blocked?.has(day)) break;
+    const type = s.cal.type(day);
+    if (type === "wfh") wfh++;
+    if (type === "office") {
+      if (day > `${s.year}-12-31` || pto + 1 > maxPto) break;
+      pto++;
+    }
+    if (days >= MIN_STAY) out.set(pto, { start, end: day, days, pto, wfh });
+  }
+  return [...out.values()];
+}
+
+const better = (a: HomeWindow, b: HomeWindow) => b.days - a.days || a.pto - b.pto || a.wfh - b.wfh || a.start.localeCompare(b.start);
+
+/** The longest stays for up to `pto` days, best first, without overlapping dates. */
+export function bestStays(pto: number, search: HomeSearch): HomeWindow[] {
+  const all: HomeWindow[] = [];
+  for (let d = search.from; d <= search.to; d = addDays(d, 1)) all.push(...staysFrom(d, pto, search));
+  const picked: HomeWindow[] = [];
+  for (const w of all.sort(better)) if (!picked.some((p) => w.start <= p.end && w.end >= p.start)) picked.push(w);
+  return picked;
+}
+
+/**
+ * Spread `pto` days over up to `visits` trips home for the most days there,
+ * then the least PTO, then the fewest working days. Exact, not greedy: it
+ * tries every combination (dynamic programming from the end of the year back).
+ */
+export function planVisits(search: HomeSearch & { visits: number; pto: number; gapDays: number; ptoUsableBy?: (date: string) => number }): HomeWindow[] {
+  const { visits, gapDays, ptoUsableBy = () => Infinity } = search;
+  const budget = Math.max(0, Math.floor(search.pto));
+  const dates = search.from <= search.to ? eachDay(search.from, search.to) : [];
+  const width = budget + 1;
+  type Best = { score: number; stay?: HomeWindow; next?: Best };
+  const none: Best = { score: 0 };
+  // table[i][v * width + p]: best from dates[i] on, with v visits left and p PTO used.
+  const table: Best[][] = new Array(dates.length + 1);
+  table[dates.length] = new Array((visits + 1) * width).fill(none);
+  for (let i = dates.length - 1; i >= 0; i--) {
+    const stays = staysFrom(dates[i], budget, search);
+    const usable = ptoUsableBy(dates[i]);
+    const row = table[i + 1].slice();
+    for (let v = 1; v <= visits; v++)
+      for (let p = 0; p <= budget; p++)
+        for (const stay of stays) {
+          const after = p + stay.pto;
+          if (after > budget || (stay.pto > 0 && after > usable)) continue;
+          const next = table[Math.min(dates.length, i + stay.days + gapDays)][(v - 1) * width + after];
+          const score = stay.days * 1_000_000 - stay.pto * 1_000 - stay.wfh + next.score;
+          // >= so that ties go to the earlier date.
+          if (score >= row[v * width + p].score) row[v * width + p] = { score, stay, next };
+        }
+    table[i] = row;
+  }
+  const out: HomeWindow[] = [];
+  for (let b: Best | undefined = table[0][visits * width]; b?.stay; b = b.next) out.push(b.stay);
+  return out;
+}
+
+/**
+ * How much more PTO could be used by a date without leaving a trip already in
+ * the plan short, now or later in the year.
+ */
+export function spareBy(ledger: PtoLedger, pto: PtoYear, year: number): (date: string) => number {
+  return (date) => {
+    const rows = ledger.rows.filter((r) => r.cost > 0);
+    const usedBefore = rows.filter((r) => r.trip.startDate <= date).reduce((s, r) => s + r.cost, 0);
+    const later = rows.filter((r) => r.trip.startDate > date).map((r) => r.left!);
+    return Math.min(ptoAvailable(pto, date) - usedBefore, ...later, ptoAvailable(pto, `${year}-12-31`) - ledger.used);
+  };
+}
+
+/** Days you could add to a trip home without using any PTO. */
+export function freeExtension(trip: Trip, cal: WorkCalendar, blocked: Set<string>): { before: number; after: number } {
+  const plan = planOf(trip);
+  if (plan.kind !== "home") return { before: 0, after: 0 };
+  const free = (d: string) => cal.type(d) !== "office" && !blocked.has(d);
+  const count = (from: string, step: number) => {
+    let n = 0;
+    while (n < 10 && free(addDays(from, step * (n + 1)))) n++;
+    return n;
+  };
+  const first = plan.leaveAfterWork ? addDays(trip.startDate, 1) : trip.startDate;
+  return { before: count(first, -1), after: plan.backBeforeWork ? 0 : count(trip.endDate, 1) };
+}
+
+/** A stay at home as a trip: fly after work the evening before, home through the last evening. */
+export const stayToTrip = (w: HomeWindow): { startDate: string; endDate: string; plan: TripPlan } => ({
+  startDate: addDays(w.start, -1),
+  endDate: w.end,
+  plan: { ...DEFAULT_PLAN, kind: "home", leaveAfterWork: true },
+});

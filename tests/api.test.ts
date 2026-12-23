@@ -570,6 +570,35 @@ describe("export to the travel budget", () => {
     expect(db.trips.size).toBe(1);
   });
 
+  it("exports as a new trip without touching what's there, and leaves nothing behind if it fails", async () => {
+    const { db, fetchImpl } = fakeTravelBudget();
+    let failIdeas = false;
+    const writes: string[] = [];
+    const app = makeExportApp((async (input: string, init?: RequestInit) => {
+      const path = new URL(input).pathname;
+      if (path !== "/api/auth") writes.push(`${init?.method ?? "GET"} ${path}`);
+      return failIdeas && path === "/api/ideas" ? new Response("{}", { status: 500 }) : fetchImpl(input, init);
+    }) as typeof fetch, { username: "jason", password: "pw" });
+    const t = (await request(app).post("/api/trips").send({ ...tripInput, plan: { kind: "away", include: true, points: [{ programId: "secret-miles", points: 5000 }] } })).body as Trip;
+    await request(app).post(`/api/trips/${t.id}/items`).send({ category: "custom", title: "JR Pass", status: "idea" });
+    const url = `/api/trips/${t.id}/export/travel-budget`;
+
+    const first = (await request(app).post(url).send({ asNew: true }).expect(200)).body as Trip;
+    const before = structuredClone(db.trips.get(first.travelBudget!.tripId));
+    expect(JSON.stringify([...db.trips.values()])).not.toContain("secret-miles");
+    writes.length = 0;
+    const second = (await request(app).post(url).send({ asNew: true }).expect(200)).body as Trip;
+    expect(second.travelBudget!.tripId).not.toBe(first.travelBudget!.tripId);
+    expect(db.trips.get(first.travelBudget!.tripId)).toEqual(before);
+    expect(writes).toEqual(["POST /api/trips", `PUT /api/trips/${second.travelBudget!.tripId}`, "POST /api/ideas"]);
+
+    failIdeas = true;
+    const failed = await request(app).post(url).send({ asNew: true }).expect(502);
+    expect(failed.body.error).toMatch(/Nothing was added/);
+    expect(db.trips.size).toBe(2);
+    expect(((await request(app).get(`/api/trips/${t.id}`)).body as Trip).travelBudget!.tripId).toBe(second.travelBudget!.tripId);
+  });
+
   it("exports one Workshop plan with its own schedule", async () => {
     const { db, fetchImpl } = fakeTravelBudget();
     const app = makeExportApp(fetchImpl, { username: "jason", password: "pw" });
