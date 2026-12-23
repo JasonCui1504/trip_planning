@@ -1,4 +1,4 @@
-import type { DayChoice, Planner, Trip } from "../../shared/types.ts";
+import type { DayChoice, Planner, Trip, TripCompanion } from "../../shared/types.ts";
 import { addDays, daysThere, freeExtension, planOf, tripDays, type PtoLedger, type TripDay, type WorkCalendar } from "../../shared/planner.ts";
 import { dateRange, longDate, money, shortDate } from "../format.ts";
 import { href } from "../router.ts";
@@ -19,6 +19,28 @@ function booking(trip: Trip): { label: string; tone: string } {
     !booked.some((i) => i.category === "hotels") && trip.items.some((i) => i.category === "hotels") && "stay",
   ].filter(Boolean);
   return missing.length ? { label: `${missing.join(" & ")} not booked`, tone: "status-shortlisted" } : { label: `${booked.length} booked`, tone: "status-booked" };
+}
+
+const narrowDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "narrow", timeZone: "UTC" });
+
+/** Someone else's days on a shared trip. Only they can change them. */
+function Companion({ companion: c }: { companion: TripCompanion }) {
+  return (
+    <div className="companion">
+      <span className="small muted">
+        {c.name}: {c.going ? `${plural(c.pto, "PTO day")}${c.left === undefined ? "" : c.left < 0 && c.pto > 0 ? `, ${-c.left} short` : `, ${Math.max(0, c.left)} left after`}` : "not in their plan"}
+      </span>
+      {c.going && (
+        <div className="day-strip day-strip-small">
+          {c.days.map((d) => (
+            <span key={d.date} className={`day-chip day-${d.state}`} title={`${c.name}, ${longDate(d.date)}: ${STATE_LABEL[d.state]}`}>
+              {narrowDay(d.date)}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit, onExport }: { trips: Trip[]; planner: Planner; ledger: PtoLedger; cal: WorkCalendar; actions: PlannerActions; onEdit: (trip: Trip) => void; onExport: (trip: Trip) => void }) {
@@ -57,16 +79,16 @@ export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit, onE
                 <div className="day-strip">
                   {days.map((d) => {
                     const label = `${longDate(d.date)}: ${cal.holidays.get(d.date) ?? STATE_LABEL[d.state]}`;
-                    const text = new Date(`${d.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "narrow", timeZone: "UTC" });
+                    const text = narrowDay(d.date);
                     const fixed = d.state === "off" || d.state === "travel";
                     return fixed ? (
-                      <span key={d.date} className={`day day-${d.state}`} title={label} role="img" aria-label={label}>
+                      <span key={d.date} className={`day-chip day-${d.state}`} title={label} role="img" aria-label={label}>
                         {text}
                       </span>
                     ) : (
                       <button
                         key={d.date}
-                        className={`day day-${d.state}`}
+                        className={`day-chip day-${d.state}`}
                         title={`${label}. Click to change.`}
                         aria-label={`${label}. Change.`}
                         onClick={() => actions.savePlan(trip, { days: { ...plan.days, [d.date]: NEXT[d.state as DayChoice] } })}
@@ -76,6 +98,9 @@ export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit, onE
                     );
                   })}
                 </div>
+                {trip.companions?.map((c) => (
+                  <Companion key={c.id} companion={c} />
+                ))}
                 {(deadline || points.length > 0 || credits.length > 0) && (
                   <p className="planner-trip-facts small muted">
                     {deadline && (

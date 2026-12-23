@@ -4,6 +4,7 @@ import type {
   GeoPoint,
   GeoResult,
   Offer,
+  Person,
   Place,
   Planner,
   PriceGrid,
@@ -15,6 +16,7 @@ import type {
   TripInput,
   TripItem,
   TripPlan,
+  User,
   Watch,
 } from "../shared/types.ts";
 
@@ -22,6 +24,18 @@ export const UNAUTHORIZED_EVENT = "tw:unauthorized";
 /** Fired after anything that may have used SerpApi searches, so the counter in the top bar refreshes. */
 export const USAGE_EVENT = "tw:usage";
 export const usageChanged = () => window.dispatchEvent(new Event(USAGE_EVENT));
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** What the page last loaded, so the server can tell if someone else changed it since. */
+export type TripBase = Pick<Trip, "notes" | "checklist" | "scenarios">;
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -33,15 +47,23 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   // Session expired or never logged in: let the app show the login screen.
   if (res.status === 401 && !url.startsWith("/api/login")) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status);
   return data as T;
 }
 
 export type NewItem = Omit<TripItem, "id" | "addedAt">;
 
 export const api = {
-  session: () => request<{ authRequired: boolean; authenticated: boolean }>("GET", "/api/session"),
-  login: (password: string) => request<{ ok: true }>("POST", "/api/login", { password }),
+  session: () => request<{ authRequired: boolean; authenticated: boolean; user?: User }>("GET", "/api/session"),
+  login: (name: string, password: string) => request<{ ok: true }>("POST", "/api/login", { name, password }),
+  invite: (token: string) => request<{ name: string }>("GET", `/api/join/${encodeURIComponent(token)}`),
+  join: (token: string, password: string) => request<{ ok: true }>("POST", "/api/join", { token, password }),
+  people: () => request<Person[]>("GET", "/api/people"),
+  renameMe: (name: string) => request<Person>("PATCH", "/api/people/me", { name }),
+  addPerson: (name: string) => request<Person & { token: string }>("POST", "/api/people", { name }),
+  reinvite: (id: string) => request<{ token: string }>("POST", `/api/people/${id}/invite`),
+  removeAccess: (id: string) => request<void>("DELETE", `/api/people/${id}`),
+  shareTrip: (id: string, people: string[]) => request<Trip>("PUT", `/api/trips/${id}/share`, { people }),
   logout: () => request<{ ok: true }>("POST", "/api/logout"),
 
   providers: () => request<ProviderStatus[]>("GET", "/api/providers"),
@@ -54,7 +76,7 @@ export const api = {
   trips: () => request<Trip[]>("GET", "/api/trips"),
   trip: (id: string) => request<Trip>("GET", `/api/trips/${id}`),
   createTrip: (input: TripInput & { plan?: TripPlan }) => request<Trip>("POST", "/api/trips", input),
-  updateTrip: (id: string, patch: Partial<Trip>) => request<Trip>("PATCH", `/api/trips/${id}`, patch),
+  updateTrip: (id: string, patch: Partial<Trip> & { base?: Partial<TripBase> }) => request<Trip>("PATCH", `/api/trips/${id}`, patch),
   deleteTrip: (id: string) => request<void>("DELETE", `/api/trips/${id}`),
   planner: () => request<Planner>("GET", "/api/planner"),
   updatePlanner: (patch: Partial<Planner>) => request<Planner>("PATCH", "/api/planner", patch),

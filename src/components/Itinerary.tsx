@@ -74,13 +74,23 @@ export function Itinerary({ trip: fullTrip, actions }: { trip: Trip; actions: Tr
                     <span className="day-num">Day {n + 1}</span>
                     <h3>{dayLabel(day)}</h3>
                   </div>
-                  {dayCost > 0 && <span className="muted small">{money(dayCost, trip.currency)} planned</span>}
+                  <div className="day-actions">
+                    {dayCost > 0 && <span className="muted small">{money(dayCost, trip.currency)} planned</span>}
+                    {!plan && (
+                      <button className="btn btn-ghost btn-sm" onClick={() => actions.editItem({ preset: { start: `${day}T10:00`, end: `${day}T12:00`, status: "shortlisted" } })}>
+                        <Icon name="plus" size={14} /> Add block
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {todays.length === 0 && <p className="muted small">Nothing planned yet — a free day, or search activities to fill it.</p>}
                 <ul className="timeline">
                   {todays.map((e) => (
                     <li key={`${e.item.id}-${e.at}`} className={`timeline-entry status-border-${e.item.status}`}>
-                      <span className="timeline-time">{time(e.at) || "—"}</span>
+                      <span className="timeline-time">
+                        {time(e.at) || "—"}
+                        {!e.label && e.item.end?.slice(0, 10) === day && time(e.item.end) > time(e.at) && <span className="timeline-end">{time(e.item.end)}</span>}
+                      </span>
                       <span className="item-icon">
                         <Icon name={CATEGORY_ICON[e.item.category]} size={16} />
                       </span>

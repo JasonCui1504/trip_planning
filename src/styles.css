@@ -563,9 +563,9 @@ img.thumb { object-fit: cover; border: 1px solid var(--border); }
 .planner-trip-cost { display: flex; flex-direction: column; align-items: flex-end; min-width: 5.5rem; }
 .planner-trip-buttons { display: flex; flex-direction: column; gap: 0.35rem; }
 .day-strip { display: flex; flex-wrap: wrap; gap: 2px; margin: 0.4rem 0; }
-.day { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--radius); padding: 0; font: inherit; font-size: 0.74rem; font-weight: 600; color: #0d1110; }
-button.day { cursor: pointer; }
-button.day:hover, button.day:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.day-chip { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--radius); padding: 0; font: inherit; font-size: 0.74rem; font-weight: 600; color: #0d1110; }
+button.day-chip { cursor: pointer; }
+button.day-chip:hover, button.day-chip:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .day-off { background: var(--day-off); }
 .day-pto { background: var(--day-pto); }
 .day-half { background: linear-gradient(135deg, var(--day-pto) 50%, var(--day-work) 50%); }
@@ -626,3 +626,16 @@ button.day:hover, button.day:focus-visible { outline: 2px solid var(--text); out
 @media (max-width: 1150px) {
   .year-calendar { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
 }
+
+/* ---------- Planning with other people ---------- */
+.people { display: grid; gap: 1.2rem; max-width: 760px; }
+.invite-link { margin-top: 1rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+.added-by { color: var(--primary-text); }
+.idea-add { margin-bottom: 0.8rem; flex-wrap: nowrap; }
+.day-actions { display: flex; align-items: center; gap: 0.8rem; }
+.companion { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.8rem; }
+.companion .day-strip { margin: 0; }
+.day-strip-small .day-chip { width: 20px; height: 20px; font-size: 0.66rem; }
+.notes-conflict { display: grid; margin-bottom: 0.6rem; }
+.notes-conflict blockquote { margin: 0; padding-left: 0.7rem; border-left: 2px solid var(--border); white-space: pre-wrap; max-height: 10rem; overflow-y: auto; color: var(--text); }
+.timeline-end { display: block; color: var(--faint); font-size: 0.76rem; }

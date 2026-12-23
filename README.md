@@ -49,7 +49,7 @@ The app deploys to [Vercel](https://vercel.com)'s free Hobby plan, with a free [
 
 - **Website and server:** Vercel runs the API as a serverless function.
 - **Storage:** Upstash Redis, because Vercel doesn't keep files between requests.
-- **Login:** a password (`APP_PASSWORD`), so only you can see your trips or use your API credits.
+- **Login:** a password (`APP_PASSWORD`), so only you and the people you invite can see your trips or use your API credits.
 
 You do this once:
 
@@ -85,6 +85,10 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
   - **Most days at home:** the dates that give the most days at home, for one trip or spread over several, given how much PTO you'll spend. Work-from-home days (Monday and Friday unless you change them) are free on trips home, so Thursday evening to Monday is 4 days for no PTO, and 3 PTO days make it 11. **Add** puts the dates in the plan.
   - **Export:** creates the trip as a new one on the travel budget. It only happens when you press the button, never changes trips already there, and leaves out PTO, points and credits.
   - **Set up:** **PTO & work days** holds your PTO (all on January 1, or earned monthly), days to keep in reserve, work-from-home days and paid holidays. Only the six most common US holidays start ticked, so check the list. Cancellation dates go on each trip item, under **Free cancellation until**.
+- **Planning together:** on the **People** page, create an invite link for someone; they open it, pick a password, and sign in with their name from then on. Press **Share** on a trip to let them see and edit it.
+  - On a shared trip everyone can add ideas and calendar blocks, change bookings, plans, the checklist and notes, and see who added what. Changes show up within about 15 seconds. If two people change the same list or notes at once, the second is told instead of overwriting the first.
+  - Everyone has their own Planner: their own PTO, work days, holidays, points and credits. On a shared trip you see each other's PTO days and how many they'd have left after it, never points, credits or trips that aren't shared.
+  - Price grids, price watches and Setup stay with the owner. Flight and hotel searches are open to everyone and use the owner's monthly searches.
 - **Trips:** destination, dates, travelers and budget. Every search form is pre-filled from these.
 - **Search & save:** tabs for Flights, Stays, Activities, Cars and Dining. Categories with a live source show results you can sort, filter by tag and max price, and open for details; you can also tick up to 4 results and **compare** them side by side. Categories without one link out to the same search on real sites.
 - **Workshop:** build *scenarios*, i.e. different combinations of saved flights, cars, stays and activities plus drives, and compare their total cost, cost per person, time in the air, time on the road and estimated fuel side by side. **Suggest transfers** walks each scenario in time order (land, pick up the car, check in, activities, return flight) and adds the missing drives using real road routing. The map shows the flight arcs and the actual driving routes, with "On the ground" and "Whole trip" views.
@@ -109,7 +113,8 @@ server/
   validate.ts              Request validation
   db.ts                    Store interface + JSON-file store (local)
   redis.ts                 Upstash Redis store (hosted)
-  auth.ts                  Password login (on when APP_PASSWORD is set)
+  auth.ts                  Password login and invites (on when APP_PASSWORD is set)
+  sharing.ts               Who can see a trip, and each person's own view of it
   vercel.ts                Vercel entry point (bundled to build/server.mjs; served by api/index.js)
   edit.ts                  Chase Edit hotel list (fetched from edithotelsearch.com, cached weekly)
   maps.ts                  Geocoding (OpenStreetMap Nominatim) + driving routes (OSRM, or Google with a key)
@@ -207,7 +212,7 @@ To use Google Maps for routing instead, set `GOOGLE_MAPS_API_KEY` (Routes API). 
 
 ## Known prototype limits
 
-- Single user. Login is one shared password, not separate accounts.
+- Names and passwords only: no email, so a forgotten password means a new invite link from the owner (People → Reset password). The owner's own password is `APP_PASSWORD`.
 - The Planner counts PTO by calendar year. Points and credits are entered by hand, not read from your accounts.
 - Price watch only runs while the server is running. It catches up on its next start, but missed days aren't backfilled.
 - Drive legs are priced as fuel only. Tolls, parking and taxis/trains aren't modelled yet.

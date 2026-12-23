@@ -4,6 +4,7 @@ import {
   applyScenario,
   CATEGORIES,
   gridCells,
+  OWNER,
   type Category,
   type ChecklistItem,
   type DriveLeg,
@@ -13,10 +14,13 @@ import {
   type SearchResponse,
   type Trip,
   type TripItem,
+  type Person,
+  type User,
   type Watch,
 } from "../shared/types.ts";
 import type { Store } from "./db.ts";
-import { createAuth, type Auth } from "./auth.ts";
+import { createAuth, sameName, type Auth, type Member } from "./auth.ts";
+import { canSee, creatorOf, peopleOn, tripFor, withCompanions, withPlan, type StoredTrip } from "./sharing.ts";
 import type { EditCatalog } from "./edit.ts";
 import type { Maps } from "./maps.ts";
 import { ProviderInputError } from "./providers/serpapi.ts";
@@ -44,6 +48,8 @@ const ITEM_STATUSES: ItemStatus[] = ["idea", "shortlisted", "booked"];
 const ITEM_CATEGORIES: (Category | "custom")[] = [...CATEGORIES, "custom"];
 
 class NotFound extends Error {}
+class Forbidden extends Error {}
+class Conflict extends Error {}
 
 const now = () => new Date().toISOString();
 
@@ -113,6 +119,7 @@ function validateScenarios(value: unknown, trip: Trip): Scenario[] {
 }
 
 export function createApp({ store, registry, maps, edit, auth = createAuth({}), today = localToday, travelBudget = { url: "https://travel.jascui.com" }, keys = config.keys, providerFetch = fetch }: AppDeps) {
+  auth.connect(store);
   const app = express();
   // Behind Vercel's proxy: trust X-Forwarded-* for the client IP and https.
   app.set("trust proxy", true);
@@ -126,16 +133,25 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
   app.get("/api/session", auth.session);
   app.post("/api/login", auth.login);
   app.post("/api/logout", auth.logout);
+  app.get("/api/join/:token", auth.inviteInfo);
+  app.post("/api/join", auth.join);
 
   // Everything else needs a session when a password is set.
   app.use("/api", auth.require);
+  // The owner's price tracking and API keys aren't shared.
+  for (const path of ["/api/grids", "/api/watches", "/api/providers/check", "/api/providers/usage"]) app.use(path, auth.ownerOnly);
 
-  const loadTrip = async (id: string) => {
+  const userOf = (res: Response) => res.locals.user as User;
+
+  /** A trip this person can see; anyone else's looks like it doesn't exist. */
+  const loadTrip = async (id: string, user: User): Promise<StoredTrip> => {
     const trip = await store.get(id);
-    if (!trip) throw new NotFound(`Trip ${id} not found`);
+    if (!trip || !canSee(trip, user.id)) throw new NotFound(`Trip ${id} not found`);
     return trip;
   };
-  const touch = (trip: Trip) => store.save({ ...trip, updatedAt: now() });
+  /** Load, change and save a trip as one step, so changes by several people all land. */
+  const changeTrip = (id: string, user: User, change: (trip: StoredTrip) => StoredTrip) =>
+    store.withLock(`trip:${id}`, async () => (await store.save({ ...change(await loadTrip(id, user)), updatedAt: now() })) as StoredTrip);
 
   app.get("/api/providers", (_req, res) => {
     res.json(registry.status());
@@ -282,27 +298,89 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     res.status(204).end();
   });
 
+  // ----- People: who else can sign in -----
+
+  const everyone = async (): Promise<Member[]> => {
+    const members = await store.listMembers();
+    return members.some((m) => m.id === OWNER) ? members : [{ id: OWNER, name: "Owner", createdAt: "" }, ...members];
+  };
+  const personName = async (value: unknown, id?: string) => {
+    const name = typeof value === "string" ? value.trim().slice(0, 60) : "";
+    if (!name) throw new ValidationError("Enter a name");
+    // Names are how people sign in, so two can't share one.
+    if ((await everyone()).some((m) => m.id !== id && sameName(m.name, name))) throw new ValidationError(`Someone is already called ${name}`);
+    return name;
+  };
+  const loadMember = async (id: string) => {
+    const member = id === OWNER ? undefined : await store.getMember(id);
+    if (!member) throw new NotFound("That person isn't here any more");
+    return member;
+  };
+
+  app.get("/api/people", async (_req, res) => {
+    const showAccess = userOf(res).owner;
+    res.json(
+      (await everyone()).map((m): Person => ({
+        id: m.id,
+        name: m.name,
+        ...(showAccess && { access: m.id === OWNER || m.password ? "active" : m.invite && m.invite.expires > Date.now() ? "invited" : "none" }),
+      })),
+    );
+  });
+
+  app.patch("/api/people/me", async (req, res) => {
+    const { id } = userOf(res);
+    const name = await personName(req.body?.name, id);
+    const existing = await store.getMember(id);
+    await store.saveMember({ ...(existing ?? { id, createdAt: now() }), name });
+    res.json({ id, name });
+  });
+
+  app.post("/api/people", auth.ownerOnly, async (req, res) => {
+    if (!auth.enabled) throw new ValidationError("Set APP_PASSWORD first, so people have to sign in");
+    const member = auth.newMember(await personName(req.body?.name));
+    res.status(201).json({ id: member.id, name: member.name, token: await auth.invite(member) });
+  });
+
+  app.post("/api/people/:id/invite", auth.ownerOnly, async (req, res) => {
+    res.json({ token: await auth.invite(await loadMember(String(req.params.id))) });
+  });
+
+  // Ends their sessions and any invite. Trips and what they added stay; a new invite lets them back in.
+  app.delete("/api/people/:id", auth.ownerOnly, async (req, res) => {
+    const { password: _password, invite: _invite, ...rest } = await loadMember(String(req.params.id));
+    await store.saveMember(rest);
+    res.status(204).end();
+  });
+
   // ----- Planner: PTO, points and credits shared by all trips -----
 
   app.get("/api/planner", async (_req, res) => {
-    res.json({ ...DEFAULT_PLANNER, ...(await store.getPlanner()) });
+    res.json({ ...DEFAULT_PLANNER, ...(await store.getPlanner(userOf(res).id)) });
   });
 
   app.patch("/api/planner", async (req, res) => {
-    res.json(await store.savePlanner(validatePlanner(req.body ?? {}, { ...DEFAULT_PLANNER, ...(await store.getPlanner()) })));
+    const { id } = userOf(res);
+    res.json(await store.withLock(`planner:${id}`, async () => store.savePlanner(id, validatePlanner(req.body ?? {}, { ...DEFAULT_PLANNER, ...(await store.getPlanner(id)) }))));
   });
 
   // ----- Trips -----
 
   app.get("/api/trips", async (_req, res) => {
-    res.json(await store.list());
+    const [all, members] = await Promise.all([store.list(), everyone()]);
+    const user = userOf(res);
+    const others = new Set(all.filter((t) => canSee(t, user.id)).flatMap(peopleOn).filter((id) => id !== user.id));
+    const planners = new Map((await Promise.all([...others].map(async (id) => [id, { ...DEFAULT_PLANNER, ...(await store.getPlanner(id)) }] as const))));
+    res.json(withCompanions(all, user.id, new Map(members.map((m) => [m.id, m.name])), planners));
   });
 
   app.post("/api/trips", async (req, res) => {
     const input = validateTripInput(req.body ?? {});
     if (input.endDate! < input.startDate!) throw new ValidationError(`"endDate" must be on or after "startDate"`);
-    const trip: Trip = {
+    const user = userOf(res);
+    const trip: StoredTrip = {
       id: randomUUID(),
+      ...(!user.owner && { createdBy: user.id }),
       name: input.name!,
       origin: input.origin ?? "",
       destination: input.destination!,
@@ -315,50 +393,78 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
       items: [],
       scenarios: [],
       checklist: DEFAULT_CHECKLIST.map((text) => ({ id: randomUUID(), text, done: false })),
-      ...(req.body?.plan !== undefined && { plan: validatePlan(req.body.plan) }),
       createdAt: now(),
       updatedAt: now(),
     };
-    res.status(201).json(await store.save(trip));
+    const plan = req.body?.plan === undefined ? undefined : validatePlan(req.body.plan);
+    res.status(201).json(tripFor(await store.save(plan ? withPlan(trip, user.id, plan) : trip), user.id));
   });
 
   app.get("/api/trips/:id", async (req, res) => {
-    res.json(await loadTrip(req.params.id));
+    res.json(tripFor(await loadTrip(req.params.id, userOf(res)), userOf(res).id));
   });
 
   app.patch("/api/trips/:id", async (req, res) => {
-    const trip = await loadTrip(req.params.id);
+    const user = userOf(res);
     const body = req.body ?? {};
-    const next: Trip = { ...trip, ...validateTripInput(body, true) };
-    if (next.endDate < next.startDate) throw new ValidationError(`"endDate" must be on or after "startDate"`);
-    if (typeof body.notes === "string") next.notes = body.notes;
-    if (Array.isArray(body.checklist)) {
-      next.checklist = (body.checklist as Partial<ChecklistItem>[])
-        .filter((c) => typeof c.text === "string" && c.text.trim())
-        .map((c) => ({ id: typeof c.id === "string" ? c.id : randomUUID(), text: c.text!.trim(), done: Boolean(c.done) }));
-    }
-    if (body.plan !== undefined) next.plan = validatePlan(body.plan);
-    if (body.scenarios !== undefined) next.scenarios = validateScenarios(body.scenarios, next);
-    res.json(await touch(next));
+    const saved = await changeTrip(req.params.id, user, (trip) => {
+      // These are replaced whole, so refuse when they've changed since this page loaded them.
+      for (const key of ["notes", "checklist", "scenarios"] as const)
+        if (body[key] !== undefined && body.base?.[key] !== undefined && JSON.stringify(body.base[key]) !== JSON.stringify(trip[key]))
+          throw new Conflict(`Someone else just changed the ${key === "scenarios" ? "plans" : key}. Here's the latest; make your change again.`);
+      let next: StoredTrip = { ...trip, ...validateTripInput(body, true) };
+      if (next.endDate < next.startDate) throw new ValidationError(`"endDate" must be on or after "startDate"`);
+      if (typeof body.notes === "string") next.notes = body.notes;
+      if (Array.isArray(body.checklist)) {
+        next.checklist = (body.checklist as Partial<ChecklistItem>[])
+          .filter((c) => typeof c.text === "string" && c.text.trim())
+          .map((c) => ({ id: typeof c.id === "string" ? c.id : randomUUID(), text: c.text!.trim(), done: Boolean(c.done) }));
+      }
+      if (body.plan !== undefined) next = withPlan(next, user.id, validatePlan(body.plan));
+      if (body.scenarios !== undefined) next.scenarios = validateScenarios(body.scenarios, next);
+      return next;
+    });
+    res.json(tripFor(saved, user.id));
   });
 
   app.delete("/api/trips/:id", async (req, res) => {
-    if (!(await store.remove(req.params.id))) throw new NotFound(`Trip ${req.params.id} not found`);
+    const user = userOf(res);
+    await store.withLock(`trip:${req.params.id}`, async () => {
+      if (creatorOf(await loadTrip(req.params.id, user)) !== user.id) throw new Forbidden("Only the person who made this trip can delete it.");
+      await store.remove(req.params.id);
+    });
     res.status(204).end();
+  });
+
+  // Who else can see and edit the trip.
+  app.put("/api/trips/:id/share", async (req, res) => {
+    const user = userOf(res);
+    const ids = req.body?.people;
+    const known = (await everyone()).map((m) => m.id);
+    if (!Array.isArray(ids) || ids.some((id) => !known.includes(id))) throw new ValidationError(`"people" must be a list of people`);
+    const saved = await changeTrip(req.params.id, user, (trip) => {
+      if (creatorOf(trip) !== user.id) throw new Forbidden("Only the person who made this trip can share it.");
+      return { ...trip, sharedWith: [...new Set(ids as string[])].filter((id) => id !== user.id) };
+    });
+    res.json(tripFor(saved, user.id));
   });
 
   // ----- Export to the travel budget (travel.jascui.com) -----
 
   app.get("/api/travel-budget", (_req, res) => {
-    res.json({ url: travelBudgetBase(travelBudget.url), savedLogin: Boolean(travelBudget.username && travelBudget.password) });
+    res.json({ url: travelBudgetBase(travelBudget.url), savedLogin: userOf(res).owner && Boolean(travelBudget.username && travelBudget.password) });
   });
 
   app.post("/api/trips/:id/export/travel-budget", async (req, res) => {
-    const trip = await loadTrip(req.params.id);
+    const user = userOf(res);
+    const trip = await loadTrip(req.params.id, user);
     const body = req.body ?? {};
+    const keepLink = (link: Trip["travelBudget"]) => changeTrip(trip.id, user, (latest) => ({ ...latest, travelBudget: link }));
+    // The saved login is the owner's; anyone else types their own.
+    const saved: Partial<TravelBudgetOptions> = user.owner ? travelBudget : {};
     // A login typed in the export dialog is used for this export only and never stored.
-    const username = typeof body.username === "string" && body.username.trim() ? body.username.trim() : travelBudget.username;
-    const password = typeof body.password === "string" && body.password ? body.password : travelBudget.password;
+    const username = typeof body.username === "string" && body.username.trim() ? body.username.trim() : saved.username;
+    const password = typeof body.password === "string" && body.password ? body.password : saved.password;
     if (!username || !password) throw new ValidationError("Enter your travel budget username and password");
     // Export one Workshop plan (its pieces and its schedule) instead of everything saved.
     const scenario = typeof body.scenarioId === "string" && body.scenarioId ? trip.scenarios.find((s) => s.id === body.scenarioId) : undefined;
@@ -366,9 +472,9 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     try {
       // The Planner only ever creates trips there; the trip page updates what it exported before.
       const link = await (body.asNew === true ? exportAsNew : exportTrip)(scenario ? { ...applyScenario(trip, scenario), name: `${trip.name} · ${scenario.name}` } : trip, { ...travelBudget, username, password });
-      res.json(await touch({ ...trip, travelBudget: link }));
+      res.json(tripFor(await keepLink(link), user.id));
     } catch (err) {
-      if (err instanceof TravelBudgetError && err.partial) await touch({ ...trip, travelBudget: err.partial });
+      if (err instanceof TravelBudgetError && err.partial) await keepLink(err.partial);
       // Network failures and timeouts too: say what went wrong rather than a bare 500.
       res.status(502).json({ error: err instanceof TravelBudgetError ? err.message : `Couldn't reach the travel budget: ${(err as Error).message}` });
     }
@@ -436,40 +542,42 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
   };
 
   app.post("/api/trips/:id/items", async (req, res) => {
-    const trip = await loadTrip(req.params.id);
+    const user = userOf(res);
     const fields = itemFields(req.body ?? {}, false);
     const item: TripItem = {
       subtitle: "",
       provider: "Manual entry",
-      cost: { amount: 0, currency: trip.currency },
+      cost: { amount: 0, currency: (await loadTrip(req.params.id, user)).currency },
       details: {},
       status: "shortlisted",
       ...fields,
       category: fields.category!,
       title: fields.title!,
       id: randomUUID(),
+      addedBy: user.id,
       addedAt: now(),
     };
-    await touch({ ...trip, items: [...trip.items, item] });
+    await changeTrip(req.params.id, user, (trip) => ({ ...trip, items: [...trip.items, item] }));
     res.status(201).json(item);
   });
 
   app.patch("/api/trips/:id/items/:itemId", async (req, res) => {
-    const trip = await loadTrip(req.params.id);
-    const existing = trip.items.find((i) => i.id === req.params.itemId);
-    if (!existing) throw new NotFound(`Item ${req.params.itemId} not found`);
-    const updated = { ...existing, ...itemFields(req.body ?? {}, true) };
-    await touch({ ...trip, items: trip.items.map((i) => (i.id === existing.id ? updated : i)) });
-    res.json(updated);
+    const fields = itemFields(req.body ?? {}, true);
+    const saved = await changeTrip(req.params.id, userOf(res), (trip) => {
+      if (!trip.items.some((i) => i.id === req.params.itemId)) throw new NotFound("That item was removed");
+      return { ...trip, items: trip.items.map((i) => (i.id === req.params.itemId ? { ...i, ...fields } : i)) };
+    });
+    res.json(saved.items.find((i) => i.id === req.params.itemId));
   });
 
   app.delete("/api/trips/:id/items/:itemId", async (req, res) => {
-    const trip = await loadTrip(req.params.id);
-    if (!trip.items.some((i) => i.id === req.params.itemId)) throw new NotFound(`Item ${req.params.itemId} not found`);
-    await touch({
-      ...trip,
-      items: trip.items.filter((i) => i.id !== req.params.itemId),
-      scenarios: trip.scenarios.map((s) => ({ ...s, itemIds: s.itemIds.filter((id) => id !== req.params.itemId) })),
+    await changeTrip(req.params.id, userOf(res), (trip) => {
+      if (!trip.items.some((i) => i.id === req.params.itemId)) throw new NotFound(`Item ${req.params.itemId} not found`);
+      return {
+        ...trip,
+        items: trip.items.filter((i) => i.id !== req.params.itemId),
+        scenarios: trip.scenarios.map((s) => ({ ...s, itemIds: s.itemIds.filter((id) => id !== req.params.itemId) })),
+      };
     });
     res.status(204).end();
   });
@@ -479,6 +587,8 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ValidationError || err instanceof ProviderInputError) return void res.status(400).json({ error: err.message });
     if (err instanceof ProviderError) return void res.status(502).json({ error: err.message });
+    if (err instanceof Forbidden) return void res.status(403).json({ error: err.message });
+    if (err instanceof Conflict) return void res.status(409).json({ error: err.message });
     if (err instanceof NotFound) return void res.status(404).json({ error: err.message });
     if (err instanceof SyntaxError) return void res.status(400).json({ error: "Invalid JSON body" });
     console.error(err);

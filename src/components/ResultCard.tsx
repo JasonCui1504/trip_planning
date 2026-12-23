@@ -15,7 +15,7 @@ export function Thumb({ hue = 180, category, imageUrl }: { hue?: number; categor
 
 const HIGHLIGHT_TAGS = new Set(["Cheapest", "Fastest", "Best value", "Google best", "Likely to sell out", "Local favourite"]);
 
-export function ResultCard({ offer, saved, comparing, watching, onSave, onBook, onToggleCompare, onWatch }: { offer: Offer; saved?: TripItem; comparing: boolean; watching: boolean; onSave: () => void; onBook: () => void; onToggleCompare: () => void; onWatch: () => void }) {
+export function ResultCard({ offer, saved, comparing, watching, onSave, onBook, onToggleCompare, onWatch }: { offer: Offer; saved?: TripItem; comparing: boolean; watching: boolean; onSave: () => void; onBook: () => void; onToggleCompare: () => void; /** Missing when this person can't track prices. */ onWatch?: () => void }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -126,7 +126,7 @@ export function ResultCard({ offer, saved, comparing, watching, onSave, onBook, 
               Book <Icon name="external" size={14} />
             </a>
           )}
-          {(offer.category === "flights" || offer.category === "hotels" || offer.category === "cars") && (
+          {onWatch && (offer.category === "flights" || offer.category === "hotels" || offer.category === "cars") && (
             <button className={`btn btn-ghost btn-sm ${watching ? "is-watching" : ""}`} onClick={onWatch} disabled={watching} title="Keep this option on the Price watch dashboard and re-check it whenever you refresh there">
               <Icon name="eye" size={14} /> {watching ? "Watching" : "Watch price"}
             </button>
