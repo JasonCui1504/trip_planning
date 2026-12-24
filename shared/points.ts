@@ -176,9 +176,10 @@ export type Rating = "Excellent" | "Good" | "Average" | "Bad";
 /** How an award compares with what the program's points usually get. */
 export function rateAward(cash: number, award: Award, program: LoyaltyProgram): Rating | undefined {
   if (!program.average || !(award.points > 0)) return undefined;
-  const ratio = ((cash - award.fees) / award.points) * 100 / program.average;
-  return ratio >= 1.5 ? "Excellent" : ratio >= 1.15 ? "Good" : ratio >= 0.85 ? "Average" : "Bad";
+  return ratingFor((((cash - award.fees) / award.points) * 100) / program.average);
 }
+
+const ratingFor = (ratio: number): Rating => (ratio >= 1.5 ? "Excellent" : ratio >= 1.15 ? "Good" : ratio >= 0.85 ? "Average" : "Bad");
 
 /** A likely award price from the program's average value, for programs that don't publish one. */
 export function estimatePoints(cash: number, fees: number, program: LoyaltyProgram): number | undefined {
@@ -303,3 +304,35 @@ export const isUsAirport = (code: string) => US_AIRPORTS.has(code.trim().toUpper
 
 /** TSA's security fee, the tax on a one-way award inside the US. Abroad it varies too much to guess. */
 export const US_AWARD_TAX = 5.6;
+
+// ---------- Quick check ----------
+
+/** US airlines for the quick check. American, Frontier and Alaska aren't transfer partners of either card, so they only have an average. */
+export const QUICK_AIRLINES: { name: string; program?: string; average: number }[] = [
+  ...[["Southwest", "southwest"], ["United", "united"], ["Delta", "delta"]].map(([name, program]) => ({ name, program, average: programById(program)!.average! })),
+  { name: "American", average: 1.4 },
+  { name: "Frontier", average: 1.1 },
+  { name: "JetBlue", program: "jetblue", average: programById("jetblue")!.average! },
+  { name: "Alaska", average: 1.5 },
+];
+
+export interface QuickResult {
+  /** Cash saved per point, in cents. */
+  cents: number;
+  verdict: "Worth it" | "About even" | "Not worth it";
+  rating: Rating;
+  /** The most points this fare is worth at the airline's average. */
+  fairPoints: number;
+}
+
+/** Whether using an airline's points beats cash, judged by what those points usually get. */
+export function quickCheck(cash: number, award: Award, average: number): QuickResult | undefined {
+  if (!(cash > 0) || !(award.points > 0)) return undefined;
+  const cents = ((cash - award.fees) / award.points) * 100;
+  return {
+    cents,
+    verdict: cents >= average ? "Worth it" : cents >= average * 0.85 ? "About even" : "Not worth it",
+    rating: ratingFor(cents / average),
+    fairPoints: Math.max(0, Math.floor(((cash - award.fees) / average) * 100)),
+  };
+}

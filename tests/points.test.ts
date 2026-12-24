@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { airlineName, AIRLINES, bonusFor, breakEven, estimatePoints, hotelProgram, programById, PROGRAMS, programsForAirline, rankPicks, rateAward, rateFor, redemptions, type CashOption, type Wallet } from "../shared/points.ts";
+import { airlineName, AIRLINES, bonusFor, breakEven, estimatePoints, hotelProgram, programById, PROGRAMS, programsForAirline, QUICK_AIRLINES, quickCheck, rankPicks, rateAward, rateFor, redemptions, type CashOption, type Wallet } from "../shared/points.ts";
 
 const wallet: Wallet = { target: { chase: 1.5, amex: 1.5 }, balance: {} };
 const day = "2027-02-01"; // after the built-in bonuses
@@ -86,6 +86,19 @@ describe("compared with the program's average", () => {
     const rate = (points: number) => rateAward(300, { points, fees: 0 }, p("delta"));
     expect([15_000, 20_000, 25_000, 40_000].map(rate)).toEqual(["Excellent", "Good", "Average", "Bad"]);
     expect(rateAward(300, { points: 10_000, fees: 0 }, p("aeromexico"))).toBeUndefined();
+  });
+});
+
+describe("quick check", () => {
+  const average = (name: string) => QUICK_AIRLINES.find((a) => a.name === name)!.average;
+  it("judges a typed-in flight by the airline's average", () => {
+    const southwest = quickCheck(150, { points: 9_000, fees: 5 }, average("Southwest"))!;
+    expect(southwest).toMatchObject({ verdict: "Worth it", rating: "Good", fairPoints: 11_600 });
+    expect(southwest.cents).toBeCloseTo(1.61);
+    expect(quickCheck(150, { points: 12_000, fees: 5 }, average("Southwest"))!.verdict).toBe("About even");
+    expect(quickCheck(150, { points: 20_000, fees: 5 }, average("American"))!.verdict).toBe("Not worth it");
+    expect(quickCheck(20, { points: 5_000, fees: 25 }, average("Frontier"))).toMatchObject({ verdict: "Not worth it", fairPoints: 0 });
+    expect(quickCheck(0, { points: 5_000, fees: 0 }, 1)).toBeUndefined();
   });
 });
 

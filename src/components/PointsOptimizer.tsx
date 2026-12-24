@@ -13,6 +13,8 @@ import {
   PROGRAMS,
   programById,
   programsForAirline,
+  QUICK_AIRLINES,
+  quickCheck,
   rankPicks,
   rateAward,
   rateFor,
@@ -202,6 +204,8 @@ export function PointsOptimizer() {
         </div>
       </div>
 
+      <QuickCheck wallet={wallet} bonuses={saved.bonuses} date={date} />
+
       <section className="card">
         <h2 className="section-title">Your points</h2>
         <div className="points-cards">
@@ -339,6 +343,68 @@ function HotelFields({ value, onChange }: { value: HotelSearch; onChange: (v: Ho
         <input type="number" min={1} max={8} value={value.rooms} onChange={(e) => set({ rooms: Math.max(1, Number(e.target.value)) })} />
       </label>
     </>
+  );
+}
+
+/** One flight, typed in: cash price against points plus a fee. */
+function QuickCheck({ wallet, bonuses, date }: Omit<Context, "fees">) {
+  const [airline, setAirline] = useState(QUICK_AIRLINES[0].name);
+  const [cash, setCash] = useState("");
+  const [points, setPoints] = useState("");
+  const [fee, setFee] = useState(String(US_AWARD_TAX.toFixed(2)));
+  const { program: id, average } = QUICK_AIRLINES.find((a) => a.name === airline)!;
+  const program = id ? programById(id) : undefined;
+  const award = { points: Number(points), fees: Number(fee) || 0 };
+  const result = quickCheck(Number(cash), award, average);
+  const card = program && redemptions(Number(cash), award, program, wallet, bonuses, date)[0];
+
+  return (
+    <section className="card">
+      <h2 className="section-title">Is it worth it?</h2>
+      <div className="search-form">
+        <label>
+          Airline
+          <select value={airline} onChange={(e) => setAirline(e.target.value)}>
+            {QUICK_AIRLINES.map((a) => (
+              <option key={a.name}>{a.name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Cash price $
+          <input type="number" min={0} step="any" inputMode="decimal" placeholder="150" value={cash} onChange={(e) => setCash(e.target.value)} />
+        </label>
+        <label>
+          Points price
+          <input type="number" min={0} inputMode="numeric" placeholder="9000" value={points} onChange={(e) => setPoints(e.target.value)} />
+        </label>
+        <label>
+          Fee with points $
+          <input type="number" min={0} step="any" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
+        </label>
+      </div>
+      <div className="quick-result" role="status">
+        {result ? (
+          <>
+            <p className="quick-verdict">
+              <strong className={result.verdict === "Worth it" ? "quick-yes" : result.verdict === "About even" ? "warn-text" : "error"}>{result.verdict}</strong>
+              <span className={`status-chip rating-${result.rating.toLowerCase()}`}>{result.rating}</span>
+            </p>
+            <p>
+              {result.cents > 0 ? `Each point saves you ${cents(result.cents)}. ${airline} points usually get about ${cents(average)}, so this flight is worth up to ${result.fairPoints.toLocaleString()} points.` : "The fee alone costs as much as the cash fare."}
+            </p>
+            {card && result.cents > 0 && (
+              <p className="muted small">
+                Moving {pointsOf(card.card)} points for this gets {cents(card.cents)} each{card.transferFee > 0 && ` after Amex's ${dollars(card.transferFee)} fee`}, {card.worthIt ? "at or above" : "below"} the {cents(wallet.target[card.card])} you set below.
+              </p>
+            )}
+            {!program && <p className="muted small">Neither of your cards transfers to {airline}, so this is only for points you already have there.</p>}
+          </>
+        ) : (
+          <p className="muted">Enter the cash price and the points price, both for the same flight.</p>
+        )}
+      </div>
+    </section>
   );
 }
 
