@@ -88,6 +88,12 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
   - **Most days at home:** the dates that give the most days at home, for one trip or spread over several, given how much PTO you'll spend. Work-from-home days (Monday and Friday unless you change them) are free on trips home, so Thursday evening to Monday is 4 days for no PTO, and 3 PTO days make it 11. **Add** puts the dates in the plan.
   - **Export:** creates the trip as a new one on the travel budget. It only happens when you press the button, never changes trips already there, and leaves out PTO, points and credits.
   - **Set up:** **PTO & work days** holds your PTO and sick days (all on January 1, or earned monthly), days to keep in reserve, work-from-home days and paid holidays. Only the six most common US holidays start ticked, so check the list. Cancellation dates go on each trip item, under **Free cancellation until**.
+- **Points:** compares cash with an award for a flight route or hotel stay, for a Chase Sapphire Reserve and an Amex Gold.
+  - **Cash or points:** **Get cash prices** loads the cheapest live fare per airline (one SerpApi search) or live hotel prices. No live source has award prices, so rows start with an estimate from the program's average point value (marked as one) until you type the real price in. The headline only uses prices you typed. Each row shows the most points worth paying, what each point gets you, and **Use points** or **Pay cash**; the headline names the best option overall.
+  - **Deal rating:** Excellent, Good, Average or Bad, against what that program's points usually get.
+  - **What counts as worth it:** each point has to save at least the value you set per card (1.5¢ to start). Taxes and Amex's fee on transfers to US airlines are taken off first. Points you'd earn by paying cash aren't counted.
+  - **Conversion calculator:** what an amount of points becomes at every Chase and Amex partner. Add a transfer bonus with its last day and every comparison uses it until then.
+  - Balances are the Planner's. Everything else on the page is kept in your browser. Ratios are in `shared/points.ts`, with the date they were last checked.
 - **Planning together:** on the **People** page, create an invite link for someone; they open it, pick a password, and sign in with their name from then on. Press **Share** on a trip to let them see and edit it.
   - On a shared trip everyone can add ideas and calendar blocks, change bookings, plans, the checklist and notes, and see who added what. Changes show up within about 15 seconds. If two people change the same list or notes at once, the second is told instead of overwriting the first.
   - Everyone has their own Planner: their own PTO, work days, holidays, points and credits. On a shared trip you see each other's PTO days and how many they'd have left after it, never points, credits, sick days or trips that aren't shared. If a sick day covers part of a shared trip, others still see that day as the trip has it, usually PTO.
@@ -109,6 +115,7 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
 
 ```
 shared/timeoff.ts          Breaks on the calendar, and the best use of PTO
+shared/points.ts           Transfer partners and ratios, and whether an award beats cash
 shared/planner.ts          Planner arithmetic: PTO per trip, the year's balance, best dates to be home
 shared/types.ts            Data model shared by server and client (Trip, TripItem, Offer, search params)
 server/

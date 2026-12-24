@@ -6,6 +6,7 @@ import { Home } from "./components/Home.tsx";
 import { PriceWatch } from "./components/PriceWatch.tsx";
 import { People } from "./components/People.tsx";
 import { Planner } from "./components/Planner.tsx";
+import { PointsOptimizer } from "./components/PointsOptimizer.tsx";
 import { Prices } from "./components/Prices.tsx";
 import { Setup } from "./components/Setup.tsx";
 import { Workspace } from "./components/Workspace.tsx";
@@ -90,6 +91,9 @@ export function App() {
           <a className={`topnav-link ${route.page === "planner" ? "active" : ""}`} href={href({ page: "planner" })}>
             Planner
           </a>
+          <a className={`topnav-link ${route.page === "points" ? "active" : ""}`} href={href({ page: "points" })}>
+            Points
+          </a>
           <a className={`topnav-link ${route.page === "people" ? "active" : ""}`} href={href({ page: "people" })}>
             People
           </a>
@@ -127,7 +131,7 @@ export function App() {
         )}
       </header>
       <main className="main">
-        {route.page === "trip" ? <Workspace key={route.id} id={route.id} tab={route.tab} /> : route.page === "people" ? <People authRequired={auth.authRequired} /> : route.page === "watch" && owner ? <PriceWatch /> : route.page === "setup" && owner ? <Setup /> : route.page === "prices" && owner ? <Prices id={route.id} /> : route.page === "planner" ? <Planner /> : <Home />}
+        {route.page === "trip" ? <Workspace key={route.id} id={route.id} tab={route.tab} /> : route.page === "people" ? <People authRequired={auth.authRequired} /> : route.page === "watch" && owner ? <PriceWatch /> : route.page === "setup" && owner ? <Setup /> : route.page === "prices" && owner ? <Prices id={route.id} /> : route.page === "planner" ? <Planner /> : route.page === "points" ? <PointsOptimizer /> : <Home />}
       </main>
     </div>
   );
