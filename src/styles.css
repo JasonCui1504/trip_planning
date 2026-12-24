@@ -687,3 +687,7 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
 .rating-bad { color: var(--danger); border: 1px solid var(--danger); }
 .points-verdict strong { display: block; }
 .points-verdict-rating { margin-bottom: 0.5rem; }
+.quick-result { margin-top: 0.9rem; }
+.quick-verdict { display: flex; align-items: center; gap: 0.8rem; }
+.quick-verdict strong { font-size: 1.6rem; font-weight: 500; line-height: 1.2; }
+.quick-yes { color: var(--booked); }
