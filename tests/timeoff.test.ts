@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarMarks, DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
+import { calendarMarks, earnedPto, ptoAvailable, DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, type BreakSearch } from "../shared/timeoff.ts";
 import type { Planner, Trip } from "../shared/types.ts";
 import { withCompanions } from "../server/sharing.ts";
@@ -144,5 +144,45 @@ describe("calendar entries and notes", () => {
     const save = (b: object) => validatePlanner(b as Record<string, unknown>, DEFAULT_PLANNER);
     expect(save({ entries: [entry], noteLists })).toMatchObject({ entries: [entry], noteLists, categories: DEFAULT_PLANNER.categories });
     for (const bad of [{ entries: [{ ...entry, end: "2027-02-01" }] }, { entries: [{ ...entry, end: "2029-02-01" }] }, { entries: [{ ...entry, name: "" }] }, { entries: [{ ...entry, uses: "vacation" }] }, { categories: [] }, { categories: [{ name: "X", color: "url(x)" }] }, { noteLists: [{ name: "", categoryId: "medical" }] }]) expect(() => save(bad)).toThrow();
+  });
+});
+
+describe("earned PTO", () => {
+  const quit = (id: string, start: string) => ({ id, categoryId: "quitting", name: "Quit", start, end: start, uses: "none" as const });
+  const earned = { 2027: { use: true, days: 0, perMonth: 1.67 } };
+  const entries = [quit("b", "2027-09-30"), quit("a", "2027-06-15")];
+  const total = (patch: Partial<Planner>) => ptoAvailable(earnedPto(make(patch).planner, 2027), "2027-12-31");
+
+  it("stops at the first quitting date and counts only finished months", () => {
+    expect(total({})).toBe(20.04);
+    expect(total({ entries })).toBe(8.35);
+    expect(total({ entries: [entries[0]] })).toBe(15.03);
+    expect(total({ entries: [quit("c", "2026-06-15")] })).toBe(20.04);
+  });
+
+  it("replaces the entered PTO only when switched on", () => {
+    const trips = [trip("2027-05-03", "2027-05-07"), trip("2027-07-05", "2027-07-09", { id: "after" })];
+    const run = (patch: Partial<Planner>) => { const { planner, cal } = make({ pto: pto(20), entries, ...patch }); return ptoLedger(trips, planner, cal, 2027); };
+    expect(run({})).toMatchObject({ used: 9, left: 11 });
+    const on = run({ earnedPto: earned });
+    // By May 3 four months are earned (6.68); after quitting, nothing is spent.
+    expect(on).toMatchObject({ used: 5, left: 3.35 });
+    expect(on.rows.map((r) => [r.cost, r.left])).toEqual([[5, 1.68], [0, 3.35]]);
+  });
+
+  it("suggests no breaks after quitting", () => {
+    const { cal } = make({ entries, earnedPto: earned });
+    for (const b of longestBreaks(2, search({ cal }))) expect(b.end <= "2027-06-15").toBe(true);
+  });
+
+  it("stays private on shared trips", () => {
+    const { planner } = make({ pto: pto(20), entries, earnedPto: earned });
+    const [seen] = withCompanions([trip("2027-07-05", "2027-07-09", { sharedWith: ["sam"] })], "sam", new Map([["owner", "Alex"], ["sam", "Sam"]]), new Map([["owner", planner]]));
+    expect(seen.companions).toEqual([expect.objectContaining({ pto: 4, left: 16 })]);
+  });
+
+  it("checks it before saving", () => {
+    expect(validatePlanner({ earnedPto: earned }, DEFAULT_PLANNER).earnedPto).toEqual(earned);
+    expect(() => validatePlanner({ earnedPto: { 2027: { perMonth: -1 } } }, DEFAULT_PLANNER)).toThrow();
   });
 });

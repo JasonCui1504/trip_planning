@@ -36,7 +36,7 @@ export function breaksIn(year: number, trips: Trip[], cal: WorkCalendar, mode: O
     return cal.marks[date] === "pto" ? 1 : cal.marks[date] === "half" ? 0.5 : 0;
   };
   const isOff = (date: string) => {
-    if (sickOn(cal, date)) return false;
+    if (sickOn(cal, date) || cal.gone(date)) return false;
     if (isFree(cal, mode, date) || ptoOn(date) === 1) return true;
     // Away on a trip, even if working.
     return mode === "away" && (onTrip.get(date)?.some((t) => t.day.state !== "travel") ?? false);
@@ -84,7 +84,7 @@ function walls({ year, cal, trips, mode, from }: BreakSearch): Wall[] {
   const onTrip = tripDates(trips, cal);
   const first = [from, `${year - 1}-12-18`].sort()[1];
   const days = eachDay(first, `${year + 1}-01-15`)
-    .map((date) => ({ date, taken: onTrip.has(date) || (isWorkday(cal, date) && date in cal.marks) }))
+    .map((date) => ({ date, taken: onTrip.has(date) || cal.gone(date) || (isWorkday(cal, date) && date in cal.marks) }))
     .filter((d) => d.taken || !isFree(cal, mode, d.date));
   return [{ date: addDays(first, -1), taken: false }, ...days];
 }

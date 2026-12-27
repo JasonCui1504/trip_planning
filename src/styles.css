@@ -711,3 +711,7 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
 .note-row { display: grid; gap: 0.4rem; padding-bottom: 0.7rem; border-bottom: 1px solid var(--border); }
 .note-row textarea { width: 100%; resize: vertical; }
 .note-row-dates { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.pto-source { display: grid; gap: 0.5rem; justify-items: start; }
+.pto-source p { margin: 0; }
+.pto-source-fields { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.pto-source-fields input { width: 9rem; }

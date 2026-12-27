@@ -375,6 +375,17 @@ export interface PtoYear {
   perMonth: number;
   /** Days to keep back, e.g. for sick days. */
   reserve: number;
+  /** Days are earned only up to this date, the last one worked. Month-ends count on the day itself. */
+  until?: string;
+}
+
+/** PTO worked out from what's earned by the first quitting date, next to the PTO entered by hand. */
+export interface EarnedPto {
+  /** Count this instead of the entered PTO. */
+  use: boolean;
+  /** Already saved up on January 1. */
+  days: number;
+  perMonth: number;
 }
 
 export interface PointsProgram {
@@ -450,6 +461,8 @@ export interface Planner {
   extraHolidays: { date: string; name: string }[];
   /** By year, e.g. "2027". Missing until you enter it. */
   pto: Record<string, PtoYear>;
+  /** By year. Never shown to anyone else: it would give away a quitting date. */
+  earnedPto: Record<string, EarnedPto>;
   /** Sick days by year, a balance of their own. Never shown to anyone else. */
   sick: Record<string, { days: number; perMonth: number }>;
   /** Days marked on the calendar, by date. A trip's own PTO isn't here, only days outside trips and sick days. */
