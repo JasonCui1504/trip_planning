@@ -88,7 +88,7 @@ const num = (body: Body, key: string, max: number): number => {
 const id = (body: Body) => (typeof body.id === "string" && body.id ? body.id : randomUUID());
 
 const DAY_MARKS: DayMark[] = ["pto", "half", "sick", "half-sick"];
-const ENTRY_USES: EntryUse[] = ["none", "off", "sick", "pto"];
+const ENTRY_USES: EntryUse[] = ["none", "off", "wfh", "sick", "pto"];
 const DAY_CHOICES: DayChoice[] = ["pto", "half", "work"];
 
 export function validatePlan(value: unknown): TripPlan {

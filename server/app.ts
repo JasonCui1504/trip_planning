@@ -31,7 +31,7 @@ import { config, type KeyName } from "./config.ts";
 import { checkCell, pruneCells, validateGrid, withDates } from "./grids.ts";
 import { checkConnections, serpApiAccount } from "./providers/check.ts";
 import { exportAsNew, exportTrip, TravelBudgetError, travelBudgetBase, type TravelBudgetOptions } from "./travelBudget.ts";
-import { DEFAULT_PLANNER } from "../shared/planner.ts";
+import { plannerFrom } from "../shared/planner.ts";
 import { yearView } from "../shared/yearView.ts";
 import { isValidDate } from "./dates.ts";
 import { searchValidators, validatePlan, validatePlanner, validateTripInput, ValidationError } from "./validate.ts";
@@ -357,12 +357,12 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
   // ----- Planner: PTO, points and credits shared by all trips -----
 
   app.get("/api/planner", async (_req, res) => {
-    res.json({ ...DEFAULT_PLANNER, ...(await store.getPlanner(userOf(res).id)) });
+    res.json(plannerFrom(await store.getPlanner(userOf(res).id)));
   });
 
   app.patch("/api/planner", async (req, res) => {
     const { id } = userOf(res);
-    res.json(await store.withLock(`planner:${id}`, async () => store.savePlanner(id, validatePlanner(req.body ?? {}, { ...DEFAULT_PLANNER, ...(await store.getPlanner(id)) }))));
+    res.json(await store.withLock(`planner:${id}`, async () => store.savePlanner(id, validatePlanner(req.body ?? {}, plannerFrom(await store.getPlanner(id))))));
   });
 
   // The year worked out, for the tasks app's Planner view. Read-only, and only ever the signed-in person's own.
@@ -371,7 +371,7 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     if (!/^20\d\d$/.test(req.params.year)) throw new ValidationError(`"year" must be like 2027`);
     const { id } = userOf(res);
     const [all, planner] = await Promise.all([store.list(), store.getPlanner(id)]);
-    res.json(yearView({ ...DEFAULT_PLANNER, ...planner }, all.filter((t) => canSee(t, id)).map((t) => tripFor(t, id)), year, today()));
+    res.json(yearView(plannerFrom(planner), all.filter((t) => canSee(t, id)).map((t) => tripFor(t, id)), year, today()));
   });
 
   // ----- Trips -----
@@ -380,7 +380,7 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     const [all, members] = await Promise.all([store.list(), everyone()]);
     const user = userOf(res);
     const others = new Set(all.filter((t) => canSee(t, user.id)).flatMap(peopleOn).filter((id) => id !== user.id));
-    const planners = new Map((await Promise.all([...others].map(async (id) => [id, { ...DEFAULT_PLANNER, ...(await store.getPlanner(id)) }] as const))));
+    const planners = new Map((await Promise.all([...others].map(async (id) => [id, plannerFrom(await store.getPlanner(id))] as const))));
     res.json(withCompanions(all, user.id, new Map(members.map((m) => [m.id, m.name])), planners));
   });
 

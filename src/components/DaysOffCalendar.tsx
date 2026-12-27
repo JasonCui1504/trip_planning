@@ -77,7 +77,12 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
     setMessage("");
     if (category) {
       const existing = planner.entries.find((e) => e.categoryId === category.id && e.start <= date && e.end >= date);
-      return existing ? setEntry(existing) : addEntry(date, date);
+      if (existing) return setEntry(existing);
+      if (category.id !== "wfh") return addEntry(date, date);
+      // These come one day at a time, so there's nothing to fill in.
+      if (cal.type(date) !== "office") return setMessage(`${longDate(date)} isn't an in-person day.`);
+      actions.saveSettings({ entries: [...planner.entries, { id: crypto.randomUUID(), categoryId: "wfh", name: category.name, start: date, end: date, uses: "wfh" }] }).catch(() => {});
+      return;
     }
     // A day off that comes from an entry is changed on the entry.
     const from = !marks[date] && (brush === "clear" || brush === cal.marks[date]) && planner.entries.find((e) => entryUses(e) === cal.marks[date] && entryDays(e).includes(date));
@@ -166,10 +171,9 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
                 <i style={{ background: colorOf(planner, c.id) }} /> {c.name}
               </button>
             ))}
-            <span><i className="day-off" /> Trip, day off</span>
-            <span><i className="day-work" /> Trip, working</span>
+            <span title="On a trip, a day you wouldn't work anyway"><i className="day-off" /> Trip weekend or holiday</span>
             <span><i className="cal-holiday" /> Paid holiday</span>
-            <span><i className="cal-wfh" /> Work-from-home day</span>
+            <span><i className="cal-wfh" /> Usual work-from-home day</span>
             <span><i className="cal-weekend" /> Weekend</span>
           </div>
           <button className="link-btn small" onClick={() => setCategories(true)}>
