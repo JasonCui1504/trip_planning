@@ -415,7 +415,7 @@ export interface CardCredit {
 export type DayMark = "pto" | "half" | "sick" | "half-sick";
 
 /** What a calendar category can be colored. Working from home is drawn as an outline instead. */
-export const CATEGORY_COLORS = { blue: "#3987e5", green: "#2fb380", cyan: "#4cc3d9", red: "#e5604d", pink: "#ec7fb4", lime: "#b5d64c", white: "#f4f6f4", grey: "#8b9690" } as const;
+export const CATEGORY_COLORS = { blue: "#3987e5", green: "#2fb380", orange: "#f97316", cyan: "#4cc3d9", red: "#e5604d", pink: "#ec7fb4", lime: "#b5d64c", white: "#f4f6f4", grey: "#8b9690" } as const;
 export type CategoryColor = keyof typeof CATEGORY_COLORS;
 
 export interface CalendarCategory {

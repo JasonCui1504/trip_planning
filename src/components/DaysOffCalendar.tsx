@@ -5,7 +5,7 @@ import { bestYear, breaksIn, longestBreaks, tripDates, workLeft, type Break, typ
 import { STATE_LABEL } from "../../shared/yearView.ts";
 import { dateRange, longDate, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
-import { CategoriesModal, CategoryDot, colorOf, datesLabel, EntryModal } from "./CalendarNotes.tsx";
+import { CategoriesModal, CategoryDot, categoryLook, colorOf, datesLabel, EntryModal } from "./CalendarNotes.tsx";
 import { plural, type PlannerActions } from "./Planner.tsx";
 
 type Brush = DayMark | "clear";
@@ -168,7 +168,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
             ))}
             {planner.categories.map((c) => (
               <button key={c.id} aria-pressed={c.id === categoryId} title={`Click a day to add or edit: ${c.name}`} onClick={() => setCategoryId(c.id)}>
-                {c.id === "wfh" ? <i className="cal-wfh" /> : <i style={{ background: colorOf(planner, c.id) }} />} {c.name}
+                <i {...categoryLook(c.id, colorOf(planner, c.id))} /> {c.name}
               </button>
             ))}
             {planner.pulledTrips.length > 0 && <span><i className="cal-line" /> Travel budget trip</span>}
@@ -278,10 +278,11 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
                     const state = on.length ? on[0].day.state : mark;
                     // Every day worked from home looks the same: usual, planned, or on a trip.
                     const home = state ? state === "work" : type === "office" && extra.some((x) => x.categoryId === "wfh");
-                    const colors = [...new Set(extra.filter((x) => x.categoryId !== "wfh").map((x) => colorOf(planner, x.categoryId)))];
+                    const colors = [...new Set(extra.filter((x) => x.categoryId !== "wfh" && x.categoryId !== "flights").map((x) => colorOf(planner, x.categoryId)))];
+                    const flight = extra.some((x) => x.categoryId === "flights");
                     const props = {
-                      style: { ...(i === 0 && { gridColumnStart: weekday(date) + 1 }), ...(colors.length > 0 && { background: split([...(state && !home ? STATE_COLORS[state] : []), ...colors]) }) },
-                      className: ["cal-day", home ? "cal-wfh" : state && state !== "off" ? `day-${state}` : `cal-${type}`, colors.length > 0 && "cal-filled", holiday && "cal-holiday", date === now && "cal-today", pulled.length > 0 && "cal-pulled", (pulled.some((t) => date === t.start) || (pulled.length > 0 && (date === first || weekday(date) === 0))) && "cal-pulled-start", pulled.some((t) => date < t.end) && date < last && weekday(date) < 6 && "cal-pulled-on"].filter(Boolean).join(" "),
+                      style: { ...(flight && { "--flight": colorOf(planner, "flights") }), ...(i === 0 && { gridColumnStart: weekday(date) + 1 }), ...(colors.length > 0 && { background: split([...(state && !home ? STATE_COLORS[state] : []), ...colors]) }) },
+                      className: ["cal-day", home ? "cal-wfh" : state && state !== "off" ? `day-${state}` : `cal-${type}`, colors.length > 0 && "cal-filled", holiday && "cal-holiday", flight && "cal-flight", date === now && "cal-today", pulled.length > 0 && "cal-pulled", (pulled.some((t) => date === t.start) || (pulled.length > 0 && (date === first || weekday(date) === 0))) && "cal-pulled-start", pulled.some((t) => date < t.end) && date < last && weekday(date) < 6 && "cal-pulled-on"].filter(Boolean).join(" "),
                       title: label,
                     };
                     return category || canMark(date, brush) ? (
@@ -325,7 +326,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
         {planner.noteLists.map((list) => (
           <article key={list.id} className="note-list">
             <div className="note-list-head">
-              <CategoryDot color={colorOf(planner, list.categoryId)} />
+              <CategoryDot id={list.categoryId} color={colorOf(planner, list.categoryId)} />
               <h3>{list.name}</h3>
               <button className="btn btn-ghost btn-sm" aria-label={`Edit ${list.name}`} onClick={() => onNotes(list)}>
                 Edit
@@ -371,14 +372,14 @@ function MonthList({ month, hidden, planner, trips, cal }: { month: string; hidd
   const marked = Object.keys(MARK_LABEL).flatMap((m) => {
     const mark = m as DayMark;
     const days = Object.keys(cal.marks).filter((d) => d.startsWith(month) && cal.marks[d] === mark && isWorkday(cal, d) && !planner.entries.some((e) => entryUses(e) === mark && entryDays(e).includes(d))).sort();
-    return days.length ? [{ key: mark, start: days[0], dates: days.map(shortDate).join(", "), name: MARK_LABEL[mark], background: split(STATE_COLORS[mark]) }] : [];
+    return days.length ? [{ key: mark, start: days[0], dates: days.map(shortDate).join(", "), name: MARK_LABEL[mark], look: { style: { background: split(STATE_COLORS[mark]) } } }] : [];
   });
   const rows = [
-    ...planner.entries.filter((e) => inMonth(e.start, e.end)).map((e) => ({ key: e.id, start: e.start, dates: datesLabel(e.start, e.end), name: e.name, background: e.categoryId === "wfh" ? undefined : colorOf(planner, e.categoryId), className: e.categoryId === "wfh" ? "cal-wfh" : undefined })),
-    ...planner.noteLists.flatMap((l) => l.notes.filter((n) => n.start && inMonth(n.start, n.end ?? n.start)).map((n) => ({ key: n.id, start: n.start!, dates: datesLabel(n.start!, n.end ?? n.start!), name: n.text ? `${l.name}: ${n.text}` : l.name, background: colorOf(planner, l.categoryId) }))),
-    ...trips.filter((t) => planOf(t).include && inMonth(t.startDate, t.endDate)).map((t) => ({ key: t.id, start: t.startDate, dates: datesLabel(t.startDate, t.endDate), name: t.name, background: "var(--muted)" })),
-    ...planner.pulledTrips.filter((t) => inMonth(t.start, t.end)).map((t) => ({ key: `pulled-${t.id}`, start: t.start, dates: datesLabel(t.start, t.end), name: t.name, background: undefined, className: "cal-line" })),
-    ...[...cal.holidays].filter(([d, name]) => d.startsWith(month) && !named.has(name)).map(([d, name]) => ({ key: d, start: d, dates: longDate(d), name, background: undefined, className: "cal-holiday" })),
+    ...planner.entries.filter((e) => inMonth(e.start, e.end)).map((e) => ({ key: e.id, start: e.start, dates: datesLabel(e.start, e.end), name: e.name, look: categoryLook(e.categoryId, colorOf(planner, e.categoryId)) })),
+    ...planner.noteLists.flatMap((l) => l.notes.filter((n) => n.start && inMonth(n.start, n.end ?? n.start)).map((n) => ({ key: n.id, start: n.start!, dates: datesLabel(n.start!, n.end ?? n.start!), name: n.text ? `${l.name}: ${n.text}` : l.name, look: categoryLook(l.categoryId, colorOf(planner, l.categoryId)) }))),
+    ...trips.filter((t) => planOf(t).include && inMonth(t.startDate, t.endDate)).map((t) => ({ key: t.id, start: t.startDate, dates: datesLabel(t.startDate, t.endDate), name: t.name, look: { style: { background: "var(--muted)" } } })),
+    ...planner.pulledTrips.filter((t) => inMonth(t.start, t.end)).map((t) => ({ key: `pulled-${t.id}`, start: t.start, dates: datesLabel(t.start, t.end), name: t.name, look: { className: "cal-line" } })),
+    ...[...cal.holidays].filter(([d, name]) => d.startsWith(month) && !named.has(name)).map(([d, name]) => ({ key: d, start: d, dates: longDate(d), name, look: { className: "cal-holiday" } })),
     ...marked,
   ].sort((a, b) => a.start.localeCompare(b.start));
   if (hidden || !rows.length) return null;
@@ -386,7 +387,7 @@ function MonthList({ month, hidden, planner, trips, cal }: { month: string; hidd
     <ul className="month-list" aria-label="In this month">
       {rows.map((r) => (
         <li key={r.key}>
-          <i className={"className" in r ? r.className : undefined} style={{ background: r.background }} />
+          <i {...r.look} />
           <span>{r.name}</span>
           <span className="muted small">{r.dates}</span>
         </li>

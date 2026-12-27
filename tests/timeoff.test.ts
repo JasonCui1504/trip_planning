@@ -272,9 +272,9 @@ describe("planned work-from-home days", () => {
 
   it("are a category in planners saved before there was one", () => {
     const saved = { categories: [{ id: "m", name: "MCAT", color: "lime" as const }] };
-    expect(plannerFrom(saved).categories.map((c) => c.id)).toEqual(["m", "wfh", "volunteer"]);
-    expect(plannerFrom(plannerFrom(saved)).categories).toHaveLength(3);
-    expect(plannerFrom({ categories: [{ id: "mine", name: "volunteer", color: "red" }] }).categories.map((c) => c.id)).toEqual(["mine", "wfh"]);
+    expect(plannerFrom(saved).categories.map((c) => c.id)).toEqual(["m", "wfh", "volunteer", "flights"]);
+    expect(plannerFrom(plannerFrom(saved)).categories).toHaveLength(4);
+    expect(plannerFrom({ categories: [{ id: "mine", name: "volunteer", color: "red" }] }).categories.map((c) => c.id)).toEqual(["mine", "wfh", "flights"]);
     expect(plannerFrom()).toEqual(DEFAULT_PLANNER);
   });
 });
