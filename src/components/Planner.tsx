@@ -11,6 +11,7 @@ import { useRefresh } from "../people.tsx";
 import { HomeFinder } from "./HomeFinder.tsx";
 import { PlannerSettings } from "./PlannerSettings.tsx";
 import { PlannerTripModal } from "./PlannerTripModal.tsx";
+import { PullTripsModal } from "./PullTripsModal.tsx";
 import { PlannerTrips } from "./PlannerTrips.tsx";
 import { Credits, Points } from "./Rewards.tsx";
 
@@ -35,6 +36,7 @@ export function Planner() {
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState<Trip | null>(null);
   const [notes, setNotes] = useState<NoteList | "new" | null>(null);
+  const [pulling, setPulling] = useState(false);
   const [exporting, setExporting] = useState<Trip | null>(null);
   // Saves run one at a time, so quick clicks can't land out of order.
   const pending = useRef(0);
@@ -110,6 +112,9 @@ export function Planner() {
           <button className="btn btn-secondary" onClick={() => setSettings(true)}>
             PTO & work days
           </button>
+          <button className="btn btn-secondary" onClick={() => setPulling(true)}>
+            Travel budget trips
+          </button>
           <button className="btn btn-primary" onClick={() => setNotes("new")}>
             <Icon name="plus" size={14} /> Add notes
           </button>
@@ -159,6 +164,7 @@ export function Planner() {
       {settings && <PlannerSettings year={year} planner={planner} actions={actions} onClose={() => setSettings(false)} />}
       {exporting && <ExportModal trip={exporting} asNew onDone={(done) => setTrips((list) => list && list.map((t) => (t.id === done.id ? { ...t, ...done } : t)))} onClose={() => setExporting(null)} />}
       {editing && <PlannerTripModal trip={editing} planner={planner} actions={actions} onClose={() => setEditing(null)} />}
+      {pulling && <PullTripsModal trips={trips} planner={planner} actions={actions} onClose={() => setPulling(false)} />}
       {notes && <NoteListModal list={notes === "new" ? null : notes} planner={planner} actions={actions} onClose={() => setNotes(null)} />}
     </div>
   );

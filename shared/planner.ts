@@ -51,7 +51,7 @@ const observed = (date: string) => addDays(date, weekday(date) === 6 ? -1 : week
 const isWeekend = (date: string) => weekday(date) === 0 || weekday(date) === 6;
 
 /** What a new entry in a category starts out using. */
-export const defaultUse = (categoryId: string): EntryUse => (categoryId === "holiday" ? "off" : categoryId === "medical" ? "sick" : "none");
+export const defaultUse = (categoryId: string): EntryUse => (categoryId === "wfh" ? "wfh" : categoryId === "holiday" ? "off" : categoryId === "medical" ? "sick" : "none");
 
 export const entryUses = (e: Pick<CalendarEntry, "uses" | "dayOff" | "categoryId">): EntryUse => e.uses ?? (e.dayOff ? (e.categoryId === "medical" ? "sick" : "off") : "none");
 
@@ -93,15 +93,23 @@ export const DEFAULT_PLANNER: Planner = {
   sick: {},
   daysOff: {},
   categories: [
+    { id: "wfh", name: "Work from home", color: "blue" },
     { id: "holiday", name: "Holiday", color: "cyan" },
     { id: "quitting", name: "Quitting date", color: "red" },
     { id: "medical", name: "Medical", color: "pink" },
   ],
   entries: [],
   noteLists: [],
+  pulledTrips: [],
   programs: [],
   credits: [],
 };
+
+/** A saved planner with anything it's missing filled in. Working from home is always a category, also for planners saved before it was. */
+export function plannerFrom(saved?: Partial<Planner>): Planner {
+  const planner = { ...DEFAULT_PLANNER, ...saved };
+  return planner.categories.some((c) => c.id === "wfh") ? planner : { ...planner, categories: [...planner.categories, DEFAULT_PLANNER.categories.find((c) => c.id === "wfh")!] };
+}
 
 export const DEFAULT_PLAN: TripPlan = { kind: "away", include: true, leaveAfterWork: false, backBeforeWork: false, days: {}, points: [] };
 export const planOf = (trip: Pick<Trip, "plan">): TripPlan => trip.plan ?? DEFAULT_PLAN;
@@ -122,6 +130,8 @@ export function calendarMarks(planner: Planner): Map<string, { id: string; categ
 
 export interface WorkCalendar {
   type: (date: string) => DayType;
+  /** Planned from home by a calendar entry, rather than by the weekday. */
+  remote: (date: string) => boolean;
   holidays: Map<string, string>;
   marks: Record<string, DayMark>;
   /** After the last day worked, so there's nothing to take time off from. */
@@ -140,12 +150,14 @@ export const sickOn = (cal: WorkCalendar, date: string) => (cal.marks[date] && i
 export function workCalendar(planner: Planner, years: number[]): WorkCalendar {
   const holidays = holidayMap(planner, years);
   const marks: Record<string, DayMark> = {};
+  const remote = new Set(planner.entries.filter((e) => entryUses(e) === "wfh").flatMap(entryDays));
   for (const e of planner.entries) {
     const use = entryUses(e);
     if (use === "sick" || use === "pto") for (const day of entryDays(e)) marks[day] = use;
   }
   return {
     holidays,
+    remote: (date) => remote.has(date),
     gone: (date) => {
       const until = planner.earnedPto[date.slice(0, 4)]?.use && firstQuit(planner, Number(date.slice(0, 4)));
       return Boolean(until && date > until);
@@ -156,7 +168,7 @@ export function workCalendar(planner: Planner, years: number[]): WorkCalendar {
       const day = weekday(date);
       if (isWeekend(date)) return "weekend";
       if (holidays.has(date)) return "holiday";
-      return planner.wfhDays.includes(day) ? "wfh" : "office";
+      return planner.wfhDays.includes(day) || remote.has(date) ? "wfh" : "office";
     },
   };
 }
@@ -170,7 +182,7 @@ export function tripDays(trip: Pick<Trip, "startDate" | "endDate" | "plan">, cal
     const sick = sickOn(cal, date);
     if (sick === 1) return day("sick");
     if ((plan.leaveAfterWork && date === trip.startDate) || (plan.backBeforeWork && date === trip.endDate)) return day("travel");
-    const choice = plan.days[date] ?? (plan.kind === "home" && type === "wfh" ? "work" : "pto");
+    const choice = plan.days[date] ?? ((plan.kind === "home" && type === "wfh") || cal.remote(date) ? "work" : "pto");
     if (sick) return day("half-sick", choice === "work" ? 0 : 0.5);
     return choice === "work" ? day("work") : choice === "half" ? day("half", 0.5) : day("pto", 1);
   });

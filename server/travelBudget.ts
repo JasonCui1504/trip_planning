@@ -1,5 +1,5 @@
-import type { TravelBudgetLink, Trip, TripItem } from "../shared/types.ts";
-import { addDays } from "./dates.ts";
+import type { PulledTrip, TravelBudgetLink, Trip, TripItem } from "../shared/types.ts";
+import { addDays, isValidDate } from "./dates.ts";
 
 /**
  * Export a trip to the travel budget at travel.jascui.com, using
@@ -13,6 +13,7 @@ import { addDays } from "./dates.ts";
  *   PUT  /api/days            a day's stay and rental car
  *   POST /api/ideas           a line in the trip's Ideas list
  *   DELETE /api/events/:id, /api/ideas/:id
+ *   GET  /trips               its Trips page, to list the trips there
  *
  * Mapping: dated flights, activities, dinners and custom items become calendar
  * events; stays fill each night's accommodation, cars each day's rental car;
@@ -225,7 +226,59 @@ async function connect({ url, username, password, fetch: fetchImpl = fetch }: Tr
     return res.status === 200;
   }
 
-  return { base, call, tripExists };
+  /** One of the site's own pages, as HTML. */
+  async function page(path: string): Promise<string> {
+    const res = await fetchImpl(`${base}${path}`, { headers: { Cookie: cookie! }, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+    if (res.status !== 200) throw new TravelBudgetError(`Travel budget ${path}: ${res.status}`);
+    return res.text();
+  }
+
+  return { base, call, tripExists, page };
+}
+
+/**
+ * The trips in the travel budget's Trips page. That site has no API listing
+ * them, but the page carries them as JSON for its own scripts, in pieces passed
+ * to self.__next_f.push. Throws if they aren't there, so a change to the site
+ * is never mistaken for having no trips.
+ */
+export function tripsInPage(html: string): PulledTrip[] {
+  const data = [...html.matchAll(/<script[^>]*>self\.__next_f\.push\((.*?)\)<\/script>/gs)]
+    .map((m) => {
+      const [, text] = JSON.parse(m[1]) as [number, unknown];
+      return typeof text === "string" ? text : "";
+    })
+    .join("");
+  const key = '"trips":[';
+  for (let at = data.indexOf(key); at >= 0; at = data.indexOf(key, at + 1)) {
+    const rows = JSON.parse(arrayAt(data, at + key.length - 1)) as Record<string, unknown>[];
+    if (!rows.every((r) => typeof r?.id === "number" && typeof r.name === "string" && isValidDate(r.start_date) && isValidDate(r.end_date))) continue;
+    // React writes a leading "$" as "$$".
+    return rows.map((r) => ({ id: r.id as number, name: (r.name as string).replace(/^\$\$/, "$"), start: r.start_date as string, end: r.end_date as string }));
+  }
+  throw new TravelBudgetError("Couldn't find your trips on the travel budget. Its Trips page may have changed.");
+}
+
+/** The JSON array starting at an index, up to its closing bracket. */
+function arrayAt(text: string, start: number): string {
+  let depth = 0;
+  let quoted = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "[") depth++;
+    else if (c === "]" && --depth === 0) return text.slice(start, i + 1);
+  }
+  throw new TravelBudgetError("The travel budget's Trips page was cut off. Try again.");
+}
+
+/** Every trip on the travel budget, soonest first. Reads only. */
+export async function listTrips(options: TravelBudgetOptions): Promise<PulledTrip[]> {
+  const { page } = await connect(options);
+  return tripsInPage(await page("/trips")).sort((a, b) => a.start.localeCompare(b.start));
 }
 
 /**

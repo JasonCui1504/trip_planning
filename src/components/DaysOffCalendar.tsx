@@ -77,7 +77,12 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
     setMessage("");
     if (category) {
       const existing = planner.entries.find((e) => e.categoryId === category.id && e.start <= date && e.end >= date);
-      return existing ? setEntry(existing) : addEntry(date, date);
+      if (existing) return setEntry(existing);
+      if (category.id !== "wfh") return addEntry(date, date);
+      // These come one day at a time, so there's nothing to fill in.
+      if (cal.type(date) !== "office") return setMessage(`${longDate(date)} isn't an in-person day.`);
+      actions.saveSettings({ entries: [...planner.entries, { id: crypto.randomUUID(), categoryId: "wfh", name: category.name, start: date, end: date, uses: "wfh" }] }).catch(() => {});
+      return;
     }
     // A day off that comes from an entry is changed on the entry.
     const from = !marks[date] && (brush === "clear" || brush === cal.marks[date]) && planner.entries.find((e) => entryUses(e) === cal.marks[date] && entryDays(e).includes(date));
@@ -163,13 +168,12 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
             ))}
             {planner.categories.map((c) => (
               <button key={c.id} aria-pressed={c.id === categoryId} title={`Click a day to add or edit: ${c.name}`} onClick={() => setCategoryId(c.id)}>
-                <i style={{ background: colorOf(planner, c.id) }} /> {c.name}
+                {c.id === "wfh" ? <i className="cal-wfh" /> : <i style={{ background: colorOf(planner, c.id) }} />} {c.name}
               </button>
             ))}
-            <span><i className="day-off" /> Trip, day off</span>
-            <span><i className="day-work" /> Trip, working</span>
+            <span title="On a trip, a day you wouldn't work anyway"><i className="day-off" /> Trip weekend or holiday</span>
+            {planner.pulledTrips.length > 0 && <span><i className="cal-line" /> Travel budget trip</span>}
             <span><i className="cal-holiday" /> Paid holiday</span>
-            <span><i className="cal-wfh" /> Work-from-home day</span>
             <span><i className="cal-weekend" /> Weekend</span>
           </div>
           <button className="link-btn small" onClick={() => setCategories(true)}>
@@ -269,13 +273,16 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
                     const holiday = cal.holidays.get(date);
                     const mark = isWorkday(cal, date) && !on.length ? cal.marks[date] : undefined;
                     const extra = extras.get(date) ?? [];
-                    const what = [holiday, mark && MARK_LABEL[mark], ...on.map(({ trip, day }) => `${trip.name} (${STATE_LABEL[day.state]})`), !on.length && !mark && type === "wfh" && "Work-from-home day", ...extra.map((x) => x.label !== holiday && x.label)].filter(Boolean).join(", ");
+                    const pulled = planner.pulledTrips.filter((t) => t.start <= date && date <= t.end);
+                    const what = [holiday, mark && MARK_LABEL[mark], ...on.map(({ trip, day }) => `${trip.name} (${STATE_LABEL[day.state]})`), !on.length && !mark && type === "wfh" && "Work-from-home day", ...extra.map((x) => x.label !== holiday && x.label), ...pulled.map((t) => `${t.name} (travel budget)`)].filter(Boolean).join(", ");
                     const label = `${longDate(date)}${what ? `: ${what}` : ""}`;
                     const state = on.length ? on[0].day.state : mark;
-                    const colors = [...new Set(extra.map((x) => colorOf(planner, x.categoryId)))];
+                    // Every day worked from home looks the same: usual, planned, or on a trip.
+                    const home = state ? state === "work" : type === "office" && extra.some((x) => x.categoryId === "wfh");
+                    const colors = [...new Set(extra.filter((x) => x.categoryId !== "wfh").map((x) => colorOf(planner, x.categoryId)))];
                     const props = {
-                      style: { ...(i === 0 && { gridColumnStart: weekday(date) + 1 }), ...(colors.length > 0 && { background: split([...(state ? STATE_COLORS[state] : []), ...colors]) }) },
-                      className: ["cal-day", state ? `day-${state}` : `cal-${type}`, colors.length > 0 && "cal-filled", holiday && "cal-holiday", date === now && "cal-today"].filter(Boolean).join(" "),
+                      style: { ...(i === 0 && { gridColumnStart: weekday(date) + 1 }), ...(colors.length > 0 && { background: split([...(state && !home ? STATE_COLORS[state] : []), ...colors]) }) },
+                      className: ["cal-day", home ? "cal-wfh" : state ? `day-${state}` : `cal-${type}`, colors.length > 0 && "cal-filled", holiday && "cal-holiday", date === now && "cal-today", pulled.length > 0 && "cal-pulled", pulled.some((t) => date < t.end) && date < last && weekday(date) < 6 && "cal-pulled-on"].filter(Boolean).join(" "),
                       title: label,
                     };
                     return category || canMark(date, brush) ? (
@@ -368,10 +375,11 @@ function MonthList({ month, hidden, planner, trips, cal }: { month: string; hidd
     return days.length ? [{ key: mark, start: days[0], dates: days.map(shortDate).join(", "), name: MARK_LABEL[mark], background: split(STATE_COLORS[mark]) }] : [];
   });
   const rows = [
-    ...planner.entries.filter((e) => inMonth(e.start, e.end)).map((e) => ({ key: e.id, start: e.start, dates: datesLabel(e.start, e.end), name: e.name, background: colorOf(planner, e.categoryId) })),
+    ...planner.entries.filter((e) => inMonth(e.start, e.end)).map((e) => ({ key: e.id, start: e.start, dates: datesLabel(e.start, e.end), name: e.name, background: e.categoryId === "wfh" ? undefined : colorOf(planner, e.categoryId), className: e.categoryId === "wfh" ? "cal-wfh" : undefined })),
     ...planner.noteLists.flatMap((l) => l.notes.filter((n) => n.start && inMonth(n.start, n.end ?? n.start)).map((n) => ({ key: n.id, start: n.start!, dates: datesLabel(n.start!, n.end ?? n.start!), name: n.text ? `${l.name}: ${n.text}` : l.name, background: colorOf(planner, l.categoryId) }))),
     ...trips.filter((t) => planOf(t).include && inMonth(t.startDate, t.endDate)).map((t) => ({ key: t.id, start: t.startDate, dates: datesLabel(t.startDate, t.endDate), name: t.name, background: "var(--day-off)" })),
-    ...[...cal.holidays].filter(([d, name]) => d.startsWith(month) && !named.has(name)).map(([d, name]) => ({ key: d, start: d, dates: longDate(d), name, background: undefined })),
+    ...planner.pulledTrips.filter((t) => inMonth(t.start, t.end)).map((t) => ({ key: `pulled-${t.id}`, start: t.start, dates: datesLabel(t.start, t.end), name: t.name, background: "linear-gradient(var(--trip-line), var(--trip-line)) center / 100% 4px no-repeat" })),
+    ...[...cal.holidays].filter(([d, name]) => d.startsWith(month) && !named.has(name)).map(([d, name]) => ({ key: d, start: d, dates: longDate(d), name, background: undefined, className: "cal-holiday" })),
     ...marked,
   ].sort((a, b) => a.start.localeCompare(b.start));
   if (hidden || !rows.length) return null;
@@ -379,7 +387,7 @@ function MonthList({ month, hidden, planner, trips, cal }: { month: string; hidd
     <ul className="month-list" aria-label="In this month">
       {rows.map((r) => (
         <li key={r.key}>
-          <i className={r.background ? undefined : "cal-holiday"} style={{ background: r.background }} />
+          <i className={"className" in r ? r.className : undefined} style={{ background: r.background }} />
           <span>{r.name}</span>
           <span className="muted small">{r.dates}</span>
         </li>

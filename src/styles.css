@@ -536,7 +536,7 @@ img.thumb { object-fit: cover; border: 1px solid var(--border); }
 .grid-embedded h2 { font-size: 1.25rem; font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--text); }
 
 /* ---------- Planner ---------- */
-.planner { --day-pto: #c98500; --day-work: #3987e5; --day-off: #199e70; --day-sick: #9085e9; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+.planner { --trip-line: #15803d; --day-pto: #c98500; --day-work: #3987e5; --day-off: #199e70; --day-sick: #9085e9; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
 .planner > section { min-width: 0; }
 .planner-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
 .planner-head-actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
@@ -579,12 +579,21 @@ button.day-chip:hover, button.day-chip:focus-visible { outline: 2px solid var(--
 .calendar-legend i { width: 12px; height: 12px; border-radius: 2px; }
 .year-calendar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.4rem 1.4rem; }
 .cal-month h3 { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.4rem; }
-.cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-days { --cal-gap: 2px; display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--cal-gap); }
 .cal-day { display: grid; place-items: center; height: 24px; border-radius: 3px; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .cal-day.day-off, .cal-day.day-pto, .cal-day.day-work, .cal-day.day-half, .cal-day.day-sick { color: #0d1110; font-weight: 600; }
+/* Buttons are grey by default. */
+:where(.cal-day) { background: transparent; }
 .cal-weekend { background: rgb(176 200 184 / 11%); }
 .cal-wfh { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
 .cal-holiday { box-shadow: inset 0 0 0 1.5px var(--text); }
+/* Travel budget trips: one line through every day, across the gaps. The dark edge keeps it readable on filled days. */
+.cal-pulled { position: relative; }
+.cal-pulled::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--trip-line); box-shadow: 0 -1px 0 var(--surface); pointer-events: none; }
+.cal-pulled-on::after { right: calc(-1 * var(--cal-gap)); }
+.calendar-legend i.cal-line { height: 4px; border-radius: 0; background: var(--trip-line); }
+.pull-list { display: grid; gap: 0.7rem; max-height: 50vh; overflow-y: auto; }
+.pull-list .check-row > span { display: grid; }
 .cal-today { text-decoration: underline; text-underline-offset: 3px; }
 .home-finder { display: grid; gap: 0.8rem; grid-template-columns: minmax(0, 1fr); }
 .home-finder .calendar-head, .home-finder > p { margin: 0; }
@@ -766,13 +775,13 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
   .month-nav .chip { min-height: 40px; }
   .phone-month { display: block; touch-action: pan-y; }
   .phone-month .cal-month:not(.current), .phone-month h3 { display: none; }
-  .phone-month .cal-days { gap: 4px; }
+  .phone-month .cal-days { --cal-gap: 4px; }
   .phone-month .cal-day { height: 44px; font-size: 0.95rem; border-radius: 6px; }
   .phone-month .cal-weekday { font-size: 0.75rem; padding-bottom: 0.2rem; }
   .phone-year { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem 0.8rem; }
   .phone-year .cal-day { height: 15px; font-size: 0; }
   .phone-year .cal-weekday { display: none; }
-  .phone-year .cal-days { gap: 1px; }
+  .phone-year .cal-days { --cal-gap: 1px; }
 
   .month-list { display: grid; list-style: none; margin: 0; padding: 0; }
   .month-list li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; padding: 0.55rem 0; border-top: 1px solid var(--border); font-size: 0.9rem; }

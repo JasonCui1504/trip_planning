@@ -414,8 +414,8 @@ export interface CardCredit {
 /** A workday taken off on the Planner's calendar. */
 export type DayMark = "pto" | "half" | "sick" | "half-sick";
 
-/** What a calendar category can be coloured, apart from the colors PTO, sick days and trips use. */
-export const CATEGORY_COLORS = { cyan: "#4cc3d9", red: "#e5604d", pink: "#ec7fb4", lime: "#b5d64c", white: "#f4f6f4", grey: "#8b9690" } as const;
+/** What a calendar category can be colored. Working from home is drawn as an outline instead. */
+export const CATEGORY_COLORS = { blue: "#3987e5", cyan: "#4cc3d9", red: "#e5604d", pink: "#ec7fb4", lime: "#b5d64c", white: "#f4f6f4", grey: "#8b9690" } as const;
 export type CategoryColor = keyof typeof CATEGORY_COLORS;
 
 export interface CalendarCategory {
@@ -437,8 +437,8 @@ export interface CalendarEntry {
   dayOff?: boolean;
 }
 
-/** "none" = only a marker; "off" = a paid day off that uses nothing; or sick days or PTO. */
-export type EntryUse = "none" | "off" | "sick" | "pto";
+/** "none" = only a marker; "off" = a paid day off that uses nothing; "wfh" = worked, but not in person; or sick days or PTO. */
+export type EntryUse = "none" | "off" | "wfh" | "sick" | "pto";
 
 export interface PlannerNote {
   id: string;
@@ -480,8 +480,18 @@ export interface Planner {
   categories: CalendarCategory[];
   entries: CalendarEntry[];
   noteLists: NoteList[];
+  /** Travel budget trips drawn on the calendar as a line. They use no PTO, and only change when pulled again. */
+  pulledTrips: PulledTrip[];
   programs: PointsProgram[];
   credits: CardCredit[];
+}
+
+/** A trip on the travel budget: its id there, name and dates. */
+export interface PulledTrip {
+  id: number;
+  name: string;
+  start: string;
+  end: string;
 }
 
 /** What an export wrote to the travel budget, so the next export can replace it. */

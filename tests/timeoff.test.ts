@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarMarks, earnedPto, ptoAvailable, DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, ptoToPlan, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
+import { calendarMarks, plannerFrom, earnedPto, ptoAvailable, DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, ptoToPlan, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, workLeft, type BreakSearch } from "../shared/timeoff.ts";
 import type { Planner, Trip } from "../shared/types.ts";
 import { withCompanions } from "../server/sharing.ts";
@@ -249,5 +249,31 @@ describe("carried-over PTO", () => {
   it("checks it before saving", () => {
     expect(validatePlanner({ carriedPto }, DEFAULT_PLANNER).carriedPto).toEqual(carriedPto);
     expect(() => validatePlanner({ carriedPto: { 2027: { days: 5, expires: "March" } } }, DEFAULT_PLANNER)).toThrow();
+  });
+});
+
+describe("planned work-from-home days", () => {
+  // Tuesday to Thursday, normally in person.
+  const home = { id: "w", categoryId: "wfh", name: "Work from home", start: "2027-06-08", end: "2027-06-10", uses: "wfh" as const };
+  const quit = { id: "q", categoryId: "quitting", name: "Quit", start: "2027-06-11", end: "2027-06-11", uses: "none" as const };
+
+  it("are worked, but not in person", () => {
+    const left = (entries: Planner["entries"]) => workLeft(make({ entries }).planner, [], "2027-06-07", 2027);
+    expect(left([quit])).toMatchObject({ inPerson: 3, total: 5 });
+    expect(left([quit, home])).toMatchObject({ inPerson: 0, total: 5 });
+  });
+
+  it("need no PTO on a trip, unless the trip says so", () => {
+    const { cal } = make({ entries: [home] });
+    const away = trip("2027-06-08", "2027-06-11");
+    expect(tripDays(away, cal).map((d) => d.state)).toEqual(["work", "work", "work", "pto"]);
+    expect(ptoCost(tripDays({ ...away, plan: { ...DEFAULT_PLAN, days: { "2027-06-09": "pto" } } }, cal))).toBe(2);
+  });
+
+  it("are a category in planners saved before there was one", () => {
+    const saved = { categories: [{ id: "m", name: "MCAT", color: "lime" as const }] };
+    expect(plannerFrom(saved).categories.map((c) => c.id)).toEqual(["m", "wfh"]);
+    expect(plannerFrom(plannerFrom(saved)).categories).toHaveLength(2);
+    expect(plannerFrom()).toEqual(DEFAULT_PLANNER);
   });
 });

@@ -89,6 +89,7 @@ describe("invites", () => {
     await owner.put(`/api/trips/${t.id}/share`, { people: [sam.id] }).expect(200);
     expect((await sam.get("/api/travel-budget")).body.savedLogin).toBe(false);
     await sam.post(`/api/trips/${t.id}/export/travel-budget`, {}).expect(400);
+    await sam.post("/api/travel-budget/trips", {}).expect(400);
   });
 });
 

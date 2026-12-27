@@ -81,6 +81,7 @@ export function EntryModal({ entry, planner, actions, onClose }: { entry: Calend
           <select value={form.uses} onChange={(e) => setForm({ ...form, uses: e.target.value as EntryUse })}>
             <option value="sick">Use sick days</option>
             <option value="pto">Use PTO</option>
+            <option value="wfh">Are worked from home</option>
             <option value="off">Are paid days off (use nothing)</option>
             <option value="none">Don't change (just a marker)</option>
           </select>
@@ -123,16 +124,16 @@ export function CategoriesModal({ planner, actions, onClose }: { planner: Planne
       >
         {list.map((c) => (
           <div key={c.id} className="category-row">
-            <CategoryDot color={CATEGORY_COLORS[c.color]} />
+            {c.id === "wfh" ? <i className="brush-dot cal-wfh" /> : <CategoryDot color={CATEGORY_COLORS[c.color]} />}
             <input aria-label="Category name" value={c.name} placeholder="Name" onChange={(e) => change(c.id, { name: e.target.value })} required />
-            <select aria-label={`Color for ${c.name || "new category"}`} value={c.color} onChange={(e) => change(c.id, { color: e.target.value as CategoryColor })}>
+            <select aria-label={`Color for ${c.name || "new category"}`} value={c.color} disabled={c.id === "wfh"} onChange={(e) => change(c.id, { color: e.target.value as CategoryColor })}>
               {colors.map((color) => (
                 <option key={color} value={color}>
-                  {color[0].toUpperCase() + color.slice(1)}
+                  {c.id === "wfh" ? "Outline" : color[0].toUpperCase() + color.slice(1)}
                 </option>
               ))}
             </select>
-            <button type="button" className="icon-btn" aria-label={`Remove ${c.name || "category"}`} title={inUse(c.id) ? "In use on the calendar or in your notes" : "Remove"} disabled={inUse(c.id) || list.length === 1} onClick={() => setList(list.filter((x) => x.id !== c.id))}>
+            <button type="button" className="icon-btn" aria-label={`Remove ${c.name || "category"}`} title={c.id === "wfh" ? "Always here, so in-person days can be counted" : inUse(c.id) ? "In use on the calendar or in your notes" : "Remove"} disabled={c.id === "wfh" || inUse(c.id) || list.length === 1} onClick={() => setList(list.filter((x) => x.id !== c.id))}>
               <Icon name="trash" size={15} />
             </button>
           </div>

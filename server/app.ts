@@ -30,8 +30,8 @@ import { searchPlaces } from "./places.ts";
 import { config, type KeyName } from "./config.ts";
 import { checkCell, pruneCells, validateGrid, withDates } from "./grids.ts";
 import { checkConnections, serpApiAccount } from "./providers/check.ts";
-import { exportAsNew, exportTrip, TravelBudgetError, travelBudgetBase, type TravelBudgetOptions } from "./travelBudget.ts";
-import { DEFAULT_PLANNER } from "../shared/planner.ts";
+import { exportAsNew, exportTrip, listTrips, TravelBudgetError, travelBudgetBase, type TravelBudgetOptions } from "./travelBudget.ts";
+import { plannerFrom } from "../shared/planner.ts";
 import { yearView } from "../shared/yearView.ts";
 import { isValidDate } from "./dates.ts";
 import { searchValidators, validatePlan, validatePlanner, validateTripInput, ValidationError } from "./validate.ts";
@@ -357,12 +357,12 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
   // ----- Planner: PTO, points and credits shared by all trips -----
 
   app.get("/api/planner", async (_req, res) => {
-    res.json({ ...DEFAULT_PLANNER, ...(await store.getPlanner(userOf(res).id)) });
+    res.json(plannerFrom(await store.getPlanner(userOf(res).id)));
   });
 
   app.patch("/api/planner", async (req, res) => {
     const { id } = userOf(res);
-    res.json(await store.withLock(`planner:${id}`, async () => store.savePlanner(id, validatePlanner(req.body ?? {}, { ...DEFAULT_PLANNER, ...(await store.getPlanner(id)) }))));
+    res.json(await store.withLock(`planner:${id}`, async () => store.savePlanner(id, validatePlanner(req.body ?? {}, plannerFrom(await store.getPlanner(id))))));
   });
 
   // The year worked out, for the tasks app's Planner view. Read-only, and only ever the signed-in person's own.
@@ -371,7 +371,7 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     if (!/^20\d\d$/.test(req.params.year)) throw new ValidationError(`"year" must be like 2027`);
     const { id } = userOf(res);
     const [all, planner] = await Promise.all([store.list(), store.getPlanner(id)]);
-    res.json(yearView({ ...DEFAULT_PLANNER, ...planner }, all.filter((t) => canSee(t, id)).map((t) => tripFor(t, id)), year, today()));
+    res.json(yearView(plannerFrom(planner), all.filter((t) => canSee(t, id)).map((t) => tripFor(t, id)), year, today()));
   });
 
   // ----- Trips -----
@@ -380,7 +380,7 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     const [all, members] = await Promise.all([store.list(), everyone()]);
     const user = userOf(res);
     const others = new Set(all.filter((t) => canSee(t, user.id)).flatMap(peopleOn).filter((id) => id !== user.id));
-    const planners = new Map((await Promise.all([...others].map(async (id) => [id, { ...DEFAULT_PLANNER, ...(await store.getPlanner(id)) }] as const))));
+    const planners = new Map((await Promise.all([...others].map(async (id) => [id, plannerFrom(await store.getPlanner(id))] as const))));
     res.json(withCompanions(all, user.id, new Map(members.map((m) => [m.id, m.name])), planners));
   });
 
@@ -465,28 +465,43 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
     res.json({ url: travelBudgetBase(travelBudget.url), savedLogin: userOf(res).owner && Boolean(travelBudget.username && travelBudget.password) });
   });
 
+  /** A login typed in a dialog is used once and never stored. The saved one is the owner's; anyone else types their own. */
+  const travelBudgetLogin = (body: Record<string, unknown>, user: User): TravelBudgetOptions => {
+    const saved: Partial<TravelBudgetOptions> = user.owner ? travelBudget : {};
+    const username = typeof body.username === "string" && body.username.trim() ? body.username.trim() : saved.username;
+    const password = typeof body.password === "string" && body.password ? body.password : saved.password;
+    if (!username || !password) throw new ValidationError("Enter your travel budget username and password");
+    return { ...travelBudget, username, password };
+  };
+  const travelBudgetFailure = (err: unknown) => (err instanceof TravelBudgetError ? err.message : `Couldn't reach the travel budget: ${(err as Error).message}`);
+
+  // The trips there, to pick from for the Planner's calendar. POST because it carries a login.
+  app.post("/api/travel-budget/trips", async (req, res) => {
+    const login = travelBudgetLogin(req.body ?? {}, userOf(res));
+    try {
+      res.json(await listTrips(login));
+    } catch (err) {
+      res.status(502).json({ error: travelBudgetFailure(err) });
+    }
+  });
+
   app.post("/api/trips/:id/export/travel-budget", async (req, res) => {
     const user = userOf(res);
     const trip = await loadTrip(req.params.id, user);
     const body = req.body ?? {};
     const keepLink = (link: Trip["travelBudget"]) => changeTrip(trip.id, user, (latest) => ({ ...latest, travelBudget: link }));
-    // The saved login is the owner's; anyone else types their own.
-    const saved: Partial<TravelBudgetOptions> = user.owner ? travelBudget : {};
-    // A login typed in the export dialog is used for this export only and never stored.
-    const username = typeof body.username === "string" && body.username.trim() ? body.username.trim() : saved.username;
-    const password = typeof body.password === "string" && body.password ? body.password : saved.password;
-    if (!username || !password) throw new ValidationError("Enter your travel budget username and password");
+    const login = travelBudgetLogin(body, user);
     // Export one Workshop plan (its pieces and its schedule) instead of everything saved.
     const scenario = typeof body.scenarioId === "string" && body.scenarioId ? trip.scenarios.find((s) => s.id === body.scenarioId) : undefined;
     if (body.scenarioId && !scenario) throw new NotFound("That plan no longer exists");
     try {
       // The Planner only ever creates trips there; the trip page updates what it exported before.
-      const link = await (body.asNew === true ? exportAsNew : exportTrip)(scenario ? { ...applyScenario(trip, scenario), name: `${trip.name} · ${scenario.name}` } : trip, { ...travelBudget, username, password });
+      const link = await (body.asNew === true ? exportAsNew : exportTrip)(scenario ? { ...applyScenario(trip, scenario), name: `${trip.name} · ${scenario.name}` } : trip, login);
       res.json(tripFor(await keepLink(link), user.id));
     } catch (err) {
       if (err instanceof TravelBudgetError && err.partial) await keepLink(err.partial);
       // Network failures and timeouts too: say what went wrong rather than a bare 500.
-      res.status(502).json({ error: err instanceof TravelBudgetError ? err.message : `Couldn't reach the travel budget: ${(err as Error).message}` });
+      res.status(502).json({ error: travelBudgetFailure(err) });
     }
   });
 
