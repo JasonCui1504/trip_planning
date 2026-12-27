@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { airlineName, AIRLINES, bonusFor, breakEven, estimatePoints, hotelProgram, programById, PROGRAMS, programsForAirline, QUICK_AIRLINES, quickCheck, rankPicks, rateAward, rateFor, redemptions, type CashOption, type Wallet } from "../shared/points.ts";
+import { airlineName, AIRLINES, airlineValues, bonusFor, breakEven, estimatePoints, hotelProgram, programById, PROGRAMS, programsForAirline, QUICK_AIRLINES, quickCheck, rankPicks, rateAward, rateFor, redemptions, type CashOption, type Wallet } from "../shared/points.ts";
 
 const wallet: Wallet = { target: { chase: 1.5, amex: 1.5 }, balance: {} };
 const day = "2027-02-01"; // after the built-in bonuses
@@ -114,5 +114,16 @@ describe("matching names", () => {
     expect(hotelProgram("Courtyard by Marriott Oakland")).toBe("marriott");
     expect(hotelProgram("Holiday Inn Express & Suites")).toBe("ihg");
     expect(hotelProgram("The Little Inn")).toBeUndefined();
+  });
+});
+
+describe("points to money", () => {
+  it("values an amount at every airline, most valuable first", () => {
+    const rows = airlineValues(12_345);
+    expect(rows).toHaveLength(PROGRAMS.filter((x) => x.kind === "air").length + QUICK_AIRLINES.filter((a) => !a.program).length);
+    expect(rows[0]).toEqual({ name: "Alaska Atmos Rewards", average: 1.5, worth: 185.18 });
+    expect(rows.find((r) => r.name === "Delta SkyMiles")!.worth).toBe(148.14);
+    expect(rows.at(-1)).toEqual({ name: "Aeromexico Rewards", average: undefined, worth: undefined });
+    expect(airlineValues(0)[0].worth).toBe(0);
   });
 });

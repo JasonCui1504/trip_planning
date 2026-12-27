@@ -336,3 +336,25 @@ export function quickCheck(cash: number, award: Award, average: number): QuickRe
     fairPoints: Math.max(0, Math.floor(((cash - award.fees) / average) * 100)),
   };
 }
+
+// ---------- Points to money ----------
+
+const OFF_CARD_NAMES: Record<string, string> = { American: "American AAdvantage", Frontier: "Frontier Miles", Alaska: "Alaska Atmos Rewards" };
+
+export interface PointsValue {
+  name: string;
+  /** Cents per point. Missing when no typical value is published. */
+  average?: number;
+  /** What the points usually buy, in dollars. */
+  worth?: number;
+}
+
+/** What a number of points is worth at every airline we know, the most valuable first. */
+export function airlineValues(points: number): PointsValue[] {
+  return [
+    ...PROGRAMS.filter((p) => p.kind === "air").map(({ name, average }) => ({ name, average })),
+    ...QUICK_AIRLINES.filter((a) => !a.program).map((a) => ({ name: OFF_CARD_NAMES[a.name] ?? a.name, average: a.average })),
+  ]
+    .map((a) => ({ ...a, worth: a.average && Math.round(points * a.average) / 100 }))
+    .sort((a, b) => (b.average ?? 0) - (a.average ?? 0) || a.name.localeCompare(b.name));
+}
