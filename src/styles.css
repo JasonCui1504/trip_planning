@@ -691,3 +691,26 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
 .quick-verdict { display: flex; align-items: center; gap: 0.8rem; }
 .quick-verdict strong { font-size: 1.6rem; font-weight: 500; line-height: 1.2; }
 .quick-yes { color: var(--booked); }
+
+/* Calendar entries, categories and notes */
+.cal-day { position: relative; }
+.cal-bars { position: absolute; inset: auto 1px 1px; display: flex; gap: 1px; height: 5px; border-top: 1px solid var(--bg); background: var(--bg); border-radius: 0 0 2px 2px; overflow: hidden; }
+.cal-bars i { flex: 1; }
+.calendar-legend i.legend-bar { height: 4px; }
+.entry-list { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.entry-list li { display: inline-flex; align-items: center; gap: 0.4rem; }
+.note-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+.note-lists .calendar-head { margin: 0; }
+.note-list { border-top: 1px solid var(--border); padding-top: 0.7rem; }
+.note-list-head { display: flex; align-items: center; gap: 0.4rem; }
+.note-list-head .btn { margin-left: auto; }
+.note-list ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
+.note-list li { margin: 0.35rem 0; }
+.note-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-dates { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
+.category-list, .note-rows { display: grid; gap: 0.7rem; }
+.category-row { display: flex; align-items: center; gap: 0.5rem; }
+.category-row input { flex: 1; }
+.note-row { display: grid; gap: 0.4rem; padding-bottom: 0.7rem; border-bottom: 1px solid var(--border); }
+.note-row textarea { width: 100%; resize: vertical; }
+.note-row-dates { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }

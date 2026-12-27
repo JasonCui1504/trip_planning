@@ -6,7 +6,7 @@ import { Modal } from "./Modal.tsx";
 import type { PlannerActions } from "./Planner.tsx";
 
 /** Dates, kind of trip and points: what the planner needs to know about a trip. */
-export function PlannerTripModal({ trip, year, planner, actions, onClose }: { trip: Trip | null; year: number; planner: Planner; actions: PlannerActions; onClose: () => void }) {
+export function PlannerTripModal({ trip, year, planner, actions, onNotes, onClose }: { trip: Trip | null; year: number; planner: Planner; actions: PlannerActions; onNotes: () => void; onClose: () => void }) {
   const start = [`${year}-01-02`, addDays(today(), 30)].sort()[1];
   const [name, setName] = useState(trip?.name ?? "");
   const [startDate, setStart] = useState(trip?.startDate ?? start);
@@ -46,9 +46,10 @@ export function PlannerTripModal({ trip, year, planner, actions, onClose }: { tr
       <form className="form-grid" onSubmit={submit}>
         <label className="span-2">
           Kind of trip
-          <select value={plan.kind} onChange={(e) => setPlan({ ...plan, kind: e.target.value as "home" | "away" })}>
+          <select value={plan.kind} onChange={(e) => (e.target.value === "notes" ? onNotes() : setPlan({ ...plan, kind: e.target.value as "home" | "away" }))}>
             <option value="away">Somewhere else (weekdays use PTO)</option>
             <option value="home">Going home (work-from-home days are free)</option>
+            {!trip && <option value="notes">Not a trip, just notes</option>}
           </select>
         </label>
         {!trip && (

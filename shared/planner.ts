@@ -62,6 +62,7 @@ export function holidayMap(planner: Planner, years: number[]): Map<string, strin
         out.set(day, out.has(day) ? `${out.get(day)}, ${name}` : name);
       }
   for (const h of planner.extraHolidays) out.set(h.date, h.name);
+  for (const e of planner.entries) if (e.dayOff) for (const day of eachDay(e.start, e.end)) if (!out.has(day)) out.set(day, e.name);
   return out;
 }
 
@@ -75,12 +76,31 @@ export const DEFAULT_PLANNER: Planner = {
   pto: {},
   sick: {},
   daysOff: {},
+  categories: [
+    { id: "holiday", name: "Holiday", color: "cyan" },
+    { id: "quitting", name: "Quitting date", color: "red" },
+    { id: "medical", name: "Medical", color: "pink" },
+  ],
+  entries: [],
+  noteLists: [],
   programs: [],
   credits: [],
 };
 
 export const DEFAULT_PLAN: TripPlan = { kind: "away", include: true, leaveAfterWork: false, backBeforeWork: false, days: {}, points: [] };
 export const planOf = (trip: Pick<Trip, "plan">): TripPlan => trip.plan ?? DEFAULT_PLAN;
+
+/** Calendar entries and dated notes by date, for drawing on the calendar. */
+export function calendarMarks(planner: Planner): Map<string, { id: string; categoryId: string; label: string }[]> {
+  const out = new Map<string, { id: string; categoryId: string; label: string }[]>();
+  const add = (start: string, end: string, mark: { id: string; categoryId: string; label: string }) => {
+    for (const day of eachDay(start, end)) out.set(day, [...(out.get(day) ?? []), mark]);
+  };
+  for (const e of planner.entries) add(e.start, e.end, { id: e.id, categoryId: e.categoryId, label: e.name });
+  for (const l of planner.noteLists)
+    for (const n of l.notes) if (n.start) add(n.start, n.end ?? n.start, { id: n.id, categoryId: l.categoryId, label: n.text ? `${l.name}: ${n.text}` : l.name });
+  return out;
+}
 
 // ---------- What each day is ----------
 

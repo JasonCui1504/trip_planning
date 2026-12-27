@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Planner as PlannerData, Trip, TripPlan } from "../../shared/types.ts";
+import type { NoteList, Planner as PlannerData, Trip, TripPlan } from "../../shared/types.ts";
 import { daysThere, overlaps, planOf, ptoLedger, ptoShortfall, workCalendar } from "../../shared/planner.ts";
 import { api } from "../api.ts";
 import { daysBetween, money, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
+import { NoteListModal } from "./CalendarNotes.tsx";
 import { DaysOffCalendar } from "./DaysOffCalendar.tsx";
 import { ExportModal } from "./ExportModal.tsx";
 import { useRefresh } from "../people.tsx";
@@ -33,6 +34,7 @@ export function Planner() {
   const [year, setYear] = useState(() => Number(today().slice(0, 4)) + (today().slice(5, 7) === "12" ? 1 : 0));
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState<Trip | "new" | null>(null);
+  const [notes, setNotes] = useState<NoteList | "new" | null>(null);
   const [exporting, setExporting] = useState<Trip | null>(null);
   // Saves run one at a time, so quick clicks can't land out of order.
   const pending = useRef(0);
@@ -147,7 +149,7 @@ export function Planner() {
 
       <Conflicts trips={trips} inYear={inYear} planner={planner} short={ptoShortfall(ledger)} actions={actions} />
 
-      <DaysOffCalendar year={year} trips={trips} planner={planner} actions={actions} onSettings={() => setSettings(true)} />
+      <DaysOffCalendar year={year} trips={trips} planner={planner} actions={actions} onSettings={() => setSettings(true)} onNotes={setNotes} />
       <PlannerTrips trips={inYear} planner={planner} ledger={ledger} cal={cal} actions={actions} onEdit={setEditing} onExport={setExporting} />
       <HomeFinder key={year} year={year} trips={trips} planner={planner} ledger={ledger} cal={cal} actions={actions} />
       <div className="planner-rewards">
@@ -157,7 +159,8 @@ export function Planner() {
 
       {settings && <PlannerSettings year={year} planner={planner} actions={actions} onClose={() => setSettings(false)} />}
       {exporting && <ExportModal trip={exporting} asNew onDone={(done) => setTrips((list) => list && list.map((t) => (t.id === done.id ? { ...t, ...done } : t)))} onClose={() => setExporting(null)} />}
-      {editing && <PlannerTripModal trip={editing === "new" ? null : editing} year={year} planner={planner} actions={actions} onClose={() => setEditing(null)} />}
+      {editing && <PlannerTripModal trip={editing === "new" ? null : editing} year={year} planner={planner} actions={actions} onNotes={() => (setEditing(null), setNotes("new"))} onClose={() => setEditing(null)} />}
+      {notes && <NoteListModal list={notes === "new" ? null : notes} planner={planner} actions={actions} onClose={() => setNotes(null)} />}
     </div>
   );
 }
