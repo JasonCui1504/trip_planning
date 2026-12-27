@@ -12,7 +12,7 @@ import { Setup } from "./components/Setup.tsx";
 import { Workspace } from "./components/Workspace.tsx";
 import { Icon } from "./icons.tsx";
 import { PeopleContext } from "./people.tsx";
-import { href, navigate, useRoute } from "./router.ts";
+import { href, navigate, startPage, useRoute } from "./router.ts";
 
 export function App() {
   const route = useRoute();
@@ -62,7 +62,7 @@ export function App() {
         token={route.token}
         onSuccess={() => {
           void loadSession();
-          navigate({ page: "home" });
+          navigate(startPage());
         }}
       />
     );
@@ -73,7 +73,7 @@ export function App() {
   const page = (
     <div className="app">
       <header className="topbar">
-        <a className="brand" href={href({ page: "home" })}>
+        <a className="brand" href={href(startPage())}>
           <span className="brand-mark">
             <Icon name="plane" size={16} />
           </span>
@@ -85,24 +85,24 @@ export function App() {
               Prices
             </a>
           )}
-          <a className={`topnav-link ${route.page === "home" || route.page === "trip" ? "active" : ""}`} href={href({ page: "home" })}>
+          <a className={`topnav-link nav-trips ${route.page === "home" || route.page === "trip" ? "active" : ""}`} href={href({ page: "home" })}>
             Trips
           </a>
-          <a className={`topnav-link ${route.page === "planner" ? "active" : ""}`} href={href({ page: "planner" })}>
+          <a className={`topnav-link nav-planner ${route.page === "planner" ? "active" : ""}`} href={href({ page: "planner" })}>
             Planner
           </a>
-          <a className={`topnav-link ${route.page === "points" ? "active" : ""}`} href={href({ page: "points" })}>
+          <a className={`topnav-link wide-only ${route.page === "points" ? "active" : ""}`} href={href({ page: "points" })}>
             Points
           </a>
-          <a className={`topnav-link ${route.page === "people" ? "active" : ""}`} href={href({ page: "people" })}>
+          <a className={`topnav-link wide-only ${route.page === "people" ? "active" : ""}`} href={href({ page: "people" })}>
             People
           </a>
           {owner && (
             <>
-              <a className={`topnav-link ${route.page === "watch" ? "active" : ""}`} href={href({ page: "watch" })}>
+              <a className={`topnav-link wide-only ${route.page === "watch" ? "active" : ""}`} href={href({ page: "watch" })}>
                 Price watch
               </a>
-              <a className={`topnav-link ${route.page === "setup" ? "active" : ""}`} href={href({ page: "setup" })}>
+              <a className={`topnav-link wide-only ${route.page === "setup" ? "active" : ""}`} href={href({ page: "setup" })}>
                 Setup
               </a>
             </>

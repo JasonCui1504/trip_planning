@@ -35,6 +35,14 @@ export function navigate(route: Route) {
   window.location.hash = href(route);
 }
 
+/** Where the app opens: the Planner on a phone (same width as the phone styles), Trips anywhere else. */
+export const startPage = (): Route => (window.matchMedia("(max-width: 640px)").matches ? { page: "planner" } : { page: "home" });
+
+/** Goes to the start page when the address doesn't name one. Replaces it, so Back still leaves the app. */
+export function openStartPage() {
+  if (!window.location.hash) window.location.replace(href(startPage()));
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parse(window.location.hash));
   useEffect(() => {

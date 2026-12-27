@@ -61,6 +61,13 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
 
   const category = planner.categories.find((c) => c.id === categoryId);
   const extras = useMemo(() => calendarMarks(planner), [planner]);
+  // What the year has on it, so a phone's legend can leave out the rest.
+  const used = new Set<string>([
+    ...Object.entries(cal.marks).filter(([d]) => d.startsWith(`${year}-`)).map(([, m]) => m),
+    ...[...onTrip.values()].flatMap((on) => on.map((x) => x.day.state)),
+    ...[...extras].filter(([d]) => d.startsWith(`${year}-`)).flatMap(([, marks]) => marks.map((x) => x.categoryId)),
+    ...(planner.wfhDays.length ? ["wfh"] : []),
+  ]);
   const addEntry = (start: string, end: string) => category && setEntry({ id: crypto.randomUUID(), categoryId: category.id, name: "", start, end, uses: defaultUse(category.id) });
 
   /** Trips set their own PTO, so only sick days can go on top of one. */
@@ -162,12 +169,12 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
         <div className="calendar-key">
           <div className="calendar-legend small muted">
             {BRUSHES.map((b) => (
-              <button key={b.key} aria-pressed={!category && b.key === brush} title={b.key === "clear" ? "Click days to clear them" : `Click workdays to mark them: ${b.label}`} onClick={() => (setBrush(b.key), setCategoryId(null))}>
+              <button key={b.key} className={used.has(b.key) ? undefined : "legend-unused"} aria-pressed={!category && b.key === brush} title={b.key === "clear" ? "Click days to clear them" : `Click workdays to mark them: ${b.label}`} onClick={() => (setBrush(b.key), setCategoryId(null))}>
                 {b.key !== "clear" && <i className={`day-${b.key}`} />} {b.label}
               </button>
             ))}
             {planner.categories.map((c) => (
-              <button key={c.id} aria-pressed={c.id === categoryId} title={`Click a day to add or edit: ${c.name}`} onClick={() => setCategoryId(c.id)}>
+              <button key={c.id} className={used.has(c.id) ? undefined : "legend-unused"} aria-pressed={c.id === categoryId} title={`Click a day to add or edit: ${c.name}`} onClick={() => setCategoryId(c.id)}>
                 <i {...categoryLook(c.id, colorOf(planner, c.id))} /> {c.name}
               </button>
             ))}
@@ -180,6 +187,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
           </button>
         </div>
 
+        <h3 className="phone-heading">Your days</h3>
         <div className="days-off-tools">
           <form className="inline-add block-range" onSubmit={block}>
             <input type="date" aria-label="First day" value={range.from} onChange={(e) => setRange({ from: e.target.value, to: range.to < e.target.value ? e.target.value : range.to })} required />
@@ -308,6 +316,16 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
             <div className="your-breaks">
               <h3 className="breaks-title">Your breaks</h3>
               <BreakTable breaks={breaks} />
+              <ul className="month-list break-list">
+                {breaks.map((b) => (
+                  <li key={b.start}>
+                    <span>{b.start === b.end ? shortDate(b.start) : `${shortDate(b.start)} – ${shortDate(b.end)}`}</span>
+                    <span className="muted small">
+                      {plural(b.days, "day")} off, {b.pto} PTO
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </>
         )}
@@ -389,7 +407,7 @@ function MonthList({ month, hidden, planner, trips, cal }: { month: string; hidd
         <li key={r.key}>
           <i {...r.look} />
           <span>{r.name}</span>
-          <span className="muted small">{r.dates}</span>
+          <span className="muted small">{r.dates.replace(`, ${month.slice(0, 4)}`, "")}</span>
         </li>
       ))}
     </ul>
