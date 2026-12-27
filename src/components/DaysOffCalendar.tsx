@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { CalendarEntry, DayMark, NoteList, Planner, Trip, TripDay } from "../../shared/types.ts";
-import { addDays, calendarMarks, DEFAULT_EARNED, defaultUse, eachDay, earnedPto, entryDays, entryUses, firstQuit, isWorkday, ptoAvailable, ptoFor, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
-import { bestYear, breaksIn, longestBreaks, tripDates, type Break, type BreakOption, type OffMode } from "../../shared/timeoff.ts";
+import { addDays, calendarMarks, carriedPto, DEFAULT_EARNED, defaultUse, eachDay, earnedPto, entryDays, entryUses, firstQuit, isWorkday, ptoAvailable, ptoFor, ptoLedger, ptoToPlan, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
+import { bestYear, breaksIn, longestBreaks, tripDates, workLeft, type Break, type BreakOption, type OffMode } from "../../shared/timeoff.ts";
 import { STATE_LABEL } from "../../shared/yearView.ts";
 import { dateRange, longDate, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
@@ -48,10 +48,10 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
   const [saving, setSaving] = useState(false);
 
   const marks = draft ?? planner.daysOff;
-  const { cal, onTrip, ledger, sick, breaks } = useMemo(() => {
+  const { cal, onTrip, ledger, sick, breaks, work } = useMemo(() => {
     const trying = { ...planner, daysOff: marks };
     const cal = workCalendar(trying, [year]);
-    return { cal, onTrip: tripDates(trips, cal), ledger: ptoLedger(trips, trying, cal, year), sick: sickLedger(trying, cal, year), breaks: breaksIn(year, trips, cal, mode) };
+    return { cal, onTrip: tripDates(trips, cal), ledger: ptoLedger(trips, trying, cal, year), sick: sickLedger(trying, cal, year), breaks: breaksIn(year, trips, cal, mode), work: workLeft(trying, trips, today(), year) };
   }, [planner, marks, trips, year, mode]);
 
   const category = planner.categories.find((c) => c.id === categoryId);
@@ -102,7 +102,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
   };
 
   const balance = (label: string, b: { used: number; left?: number; shortOn?: string }) => (
-    <div>
+    <div title={`${b.used} used`}>
       <span className="stat-label">{label}</span>
       {b.left === undefined ? (
         <button className="link-btn tile-link" onClick={onSettings}>
@@ -111,9 +111,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
       ) : (
         <span className={`stat-value ${b.left < 0 ? "error" : ""}`}>{b.left < 0 ? `${-b.left} over` : b.left}</span>
       )}
-      <span className="muted small">
-        {b.used} used{b.shortOn && <span className="error">, runs out {shortDate(b.shortOn)}</span>}
-      </span>
+      {b.shortOn && <span className="error small">Runs out {shortDate(b.shortOn)}</span>}
     </div>
   );
   /** A note's dates, what they'd take, and a button to try them as sick days. */
@@ -158,57 +156,62 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
   return (
     <>
       <section ref={calendar} className="card days-off" aria-label="Days off calendar">
-        <div className="calendar-head">
-          <h2>Days off in {year}</h2>
-          <ul className="calendar-legend small muted">
-            <li><i className="day-pto" /> PTO</li>
-            <li><i className="day-sick" /> Sick</li>
-            <li><i className="day-off" /> Trip, day off</li>
-            <li><i className="day-work" /> Trip, working</li>
-            <li><i className="cal-holiday" /> Paid holiday</li>
-            <li><i className="cal-wfh" /> Work-from-home day</li>
-            <li><i className="cal-weekend" /> Weekend</li>
-            {planner.categories.map((c) => (
-              <li key={c.id}><i style={{ background: colorOf(planner, c.id) }} /> {c.name}</li>
+        <h2>Days off in {year}</h2>
+        <div className="calendar-key">
+          <div className="calendar-legend small muted">
+            {BRUSHES.map((b) => (
+              <button key={b.key} aria-pressed={!category && b.key === brush} title={b.key === "clear" ? "Click days to clear them" : `Click workdays to mark them: ${b.label}`} onClick={() => (setBrush(b.key), setCategoryId(null))}>
+                {b.key !== "clear" && <i className={`day-${b.key}`} />} {b.label}
+              </button>
             ))}
-          </ul>
+            {planner.categories.map((c) => (
+              <button key={c.id} aria-pressed={c.id === categoryId} title={`Click a day to add or edit: ${c.name}`} onClick={() => setCategoryId(c.id)}>
+                <i style={{ background: colorOf(planner, c.id) }} /> {c.name}
+              </button>
+            ))}
+            <span><i className="day-off" /> Trip, day off</span>
+            <span><i className="day-work" /> Trip, working</span>
+            <span><i className="cal-holiday" /> Paid holiday</span>
+            <span><i className="cal-wfh" /> Work-from-home day</span>
+            <span><i className="cal-weekend" /> Weekend</span>
+          </div>
+          <button className="link-btn small" onClick={() => setCategories(true)}>
+            Edit categories
+          </button>
         </div>
-        <p className="muted small">Pick a kind of day, then click workdays to add or remove it. A trip's own PTO is set under Trips. Pick a category such as Holiday to add one on any day, or click one that's there to edit it.</p>
 
         <div className="days-off-tools">
-          <div className="chips" role="group" aria-label="Kind of day">
-            {BRUSHES.map((b) => (
-              <button key={b.key} className={`chip ${!category && b.key === brush ? "active" : ""}`} aria-pressed={!category && b.key === brush} onClick={() => (setBrush(b.key), setCategoryId(null))}>
-                {b.key !== "clear" && <i className={`brush-dot day-${b.key}`} />} {b.label}
-              </button>
-            ))}
-          </div>
-          <div className="chips" role="group" aria-label="Category to add">
-            {planner.categories.map((c) => (
-              <button key={c.id} className={`chip ${c.id === categoryId ? "active" : ""}`} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
-                <CategoryDot color={colorOf(planner, c.id)} /> {c.name}
-              </button>
-            ))}
-            <button className="link-btn small" onClick={() => setCategories(true)}>
-              Edit categories
-            </button>
-          </div>
           <form className="inline-add block-range" onSubmit={block}>
             <input type="date" aria-label="First day" value={range.from} onChange={(e) => setRange({ from: e.target.value, to: range.to < e.target.value ? e.target.value : range.to })} required />
             <span className="muted small">to</span>
             <input type="date" aria-label="Last day" value={range.to} min={range.from} max={range.from ? addDays(range.from, 366) : undefined} onChange={(e) => setRange({ ...range, to: e.target.value })} required />
             <button className="btn btn-secondary btn-sm">{category ? "Add these dates" : brush === "clear" ? "Clear these dates" : "Block out"}</button>
           </form>
+          <div className="work-left" title={`From today ${work.quitting ? "until you quit on" : "through"} ${longDate(work.until)}, without PTO, sick days and holidays`}>
+            <div>
+              <span className="stat-label">In-person days left</span>
+              <span className="stat-value">{work.inPerson}</span>
+            </div>
+            <div>
+              <span className="stat-label">Work days left</span>
+              <span className="stat-value">{work.total}</span>
+            </div>
+          </div>
         </div>
 
         <PtoSource year={year} planner={planner} actions={actions} onSettings={onSettings} />
         <div className="days-off-balance">
           {balance("PTO left", ledger)}
+          {ledger.carried.days > 0 && (
+            <div>
+              <span className="stat-label">{ledger.carried.expires < now ? "Carried over, expired" : `Carried over, use by ${shortDate(ledger.carried.expires)}`}</span>
+              <span className="stat-value">{ledger.carried.left}</span>
+            </div>
+          )}
           {balance("Sick days left", sick)}
-          <div>
+          <div title={longest && dateRange(longest.start, longest.end)}>
             <span className="stat-label">Longest break</span>
             <span className="stat-value">{longest ? plural(longest.days, "day") : "None"}</span>
-            <span className="muted small">{longest ? dateRange(longest.start, longest.end) : "Add some PTO"}</span>
           </div>
         </div>
         {sick.shortOn && <p className="notice">Your sick days don't cover all of this. Ask your employer about medical leave or short-term disability, or mark some of the days as PTO.</p>}
@@ -356,6 +359,9 @@ function PtoSource({ year, planner, actions, onSettings }: { year: number; plann
   const entered = planner.pto[year];
   const total = (p: Parameters<typeof ptoAvailable>[0]) => ptoAvailable(p, `${year}-12-31`);
   const save = (patch: Partial<typeof earned>) => actions.saveSettings({ earnedPto: { ...planner.earnedPto, [year]: { ...earned, ...patch } } }).catch(() => {});
+  const carried = carriedPto(planner, year);
+  const saveCarried = (patch: Partial<typeof carried>) => actions.saveSettings({ carriedPto: { ...planner.carriedPto, [year]: { ...carried, ...patch } } }).catch(() => {});
+  const onEnter = (e: KeyboardEvent<HTMLInputElement>) => e.key === "Enter" && e.currentTarget.blur();
   const field = (label: string, key: "days" | "perMonth") => (
     <label>
       {label}
@@ -370,7 +376,7 @@ function PtoSource({ year, planner, actions, onSettings }: { year: number; plann
           if (!e.target.checkValidity()) return void (e.target.value = String(earned[key]));
           if (Number(e.target.value) !== earned[key]) save({ [key]: Number(e.target.value) });
         }}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        onKeyDown={onEnter}
       />
     </label>
   );
@@ -380,27 +386,51 @@ function PtoSource({ year, planner, actions, onSettings }: { year: number; plann
         <button className={`chip ${earned.use ? "" : "active"}`} aria-pressed={!earned.use} onClick={() => save({ use: false })}>
           PTO I entered{entered && `: ${total(entered)}`}
         </button>
-        <button className={`chip ${earned.use ? "active" : ""}`} aria-pressed={earned.use} onClick={() => save({ use: true })}>
+        <button className={`chip ${earned.use ? "active" : ""}`} aria-pressed={earned.use} title={`${quit ? "Stops at your first quitting date" : "The whole year"}. Each month's days count once the month ends.`} onClick={() => save({ use: true })}>
           Earned {quit ? `by ${shortDate(quit)}` : "this year"}: {total(earnedPto(planner, year))}
         </button>
       </div>
-      {earned.use ? (
-        <>
-          <div className="pto-source-fields">
-            {field("Earned each month", "perMonth")}
-            {field("Already saved on Jan 1", "days")}
-          </div>
-          <p className="muted small">
-            {quit ? `Stops at your first quitting date, ${longDate(quit)}. Days after it need no PTO.` : `No quitting date in ${year}, so this is the whole year.`} Each month's days count once the month ends.
-          </p>
-        </>
-      ) : (
-        !entered && (
-          <button className="link-btn small" onClick={onSettings}>
-            Enter your PTO
-          </button>
-        )
+      {!earned.use && !entered && (
+        <button className="link-btn small" onClick={onSettings}>
+          Enter your PTO
+        </button>
       )}
+      <div className="pto-source-fields">
+        {earned.use && field("Earned each month", "perMonth")}
+        {/* Carried-over days have their own field; this is only for a balance entered before that. */}
+        {earned.use && earned.days > 0 && field("Already saved on Jan 1", "days")}
+        <label title="On top of the PTO above, and used first">
+          Carried over
+          <input
+            key={carried.days}
+            type="number"
+            min={0}
+            max={366}
+            step={0.01}
+            defaultValue={carried.days}
+            onBlur={(e) => {
+              if (!e.target.checkValidity()) return void (e.target.value = String(carried.days));
+              if (Number(e.target.value) !== carried.days) saveCarried({ days: Number(e.target.value) });
+            }}
+            onKeyDown={onEnter}
+          />
+        </label>
+        <label>
+          Expires
+          <input
+            key={carried.expires}
+            type="date"
+            min={`${year}-01-01`}
+            max={`${year}-12-31`}
+            defaultValue={carried.expires}
+            onBlur={(e) => {
+              if (!e.target.value || !e.target.checkValidity()) return void (e.target.value = carried.expires);
+              if (e.target.value !== carried.expires) saveCarried({ expires: e.target.value });
+            }}
+            onKeyDown={onEnter}
+          />
+        </label>
+      </div>
     </div>
   );
 }
@@ -445,7 +475,7 @@ function BestUse({ year, trips, planner, ledger, cal, mode, setMode, onTry }: { 
   const [ptoInput, setPto] = useState<number | null>(null);
   const [minDays, setMinDays] = useState(4);
   const [gapWeeks, setGapWeeks] = useState(3);
-  const spare = ledger.left === undefined ? undefined : Math.max(0, Math.floor(ledger.left));
+  const spare = ptoToPlan(ledger, addDays(today(), 1));
   const pto = ptoInput ?? Math.min(spare ?? 10, 30);
   const search = { year, cal, trips, mode, from: addDays(today(), 1) };
 

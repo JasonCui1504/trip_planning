@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarMarks, earnedPto, ptoAvailable, DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
+import { calendarMarks, earnedPto, ptoAvailable, DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, ptoToPlan, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, workLeft, type BreakSearch } from "../shared/timeoff.ts";
 import type { Planner, Trip } from "../shared/types.ts";
 import { withCompanions } from "../server/sharing.ts";
@@ -213,5 +213,41 @@ describe("work days left", () => {
   it("counts across the new year", () => {
     // Monday to Thursday, then New Year's Day off, then Monday and Tuesday.
     expect(workLeft(make({ entries: [{ ...quit, start: "2027-01-05" }] }).planner, [], "2026-12-28", 2026)).toMatchObject({ inPerson: 4, total: 6 });
+  });
+});
+
+describe("carried-over PTO", () => {
+  const carriedPto = { 2027: { days: 5, expires: "2027-03-31" } };
+  const run = (trips: Trip[], patch: Partial<Planner> = {}) => { const { planner, cal } = make({ pto: pto(10), carriedPto, ...patch }); return ptoLedger(trips, planner, cal, 2027); };
+
+  it("is used first, and lost when it isn't", () => {
+    expect(run([])).toMatchObject({ left: 10, carried: { left: 5 } });
+    expect(run([trip("2027-03-02", "2027-03-04")])).toMatchObject({ used: 3, left: 10, carried: { left: 2 } });
+    expect(run([trip("2027-03-01", "2027-03-09")])).toMatchObject({ used: 7, left: 8, carried: { left: 0 } });
+    expect(run([trip("2027-04-06", "2027-04-08")])).toMatchObject({ used: 3, left: 7, carried: { left: 5 } });
+  });
+
+  it("covers only the part of a trip before it expires", () => {
+    // Tuesday and Wednesday carried over, Thursday and Friday not.
+    const across = run([trip("2027-03-30", "2027-04-02")], { pto: pto(1) });
+    expect(across).toMatchObject({ used: 4, left: -1, carried: { left: 3 }, shortOn: "2027-03-30" });
+  });
+
+  it("covers early days before this year's are earned", () => {
+    const january = { daysOff: { "2027-01-19": "pto", "2027-02-16": "pto" } as const, earnedPto: { 2027: { use: true, days: 0, perMonth: 1.67 } } };
+    expect(run([], { ...january, carriedPto: {} }).shortOn).toBe("2027-01-19");
+    expect(run([], january)).toMatchObject({ shortOn: undefined, left: 20.04, carried: { left: 3 } });
+  });
+
+  it("can be planned only until it expires", () => {
+    const ledger = run([trip("2027-04-06", "2027-04-08")]);
+    expect([ptoToPlan(ledger, "2027-03-01"), ptoToPlan(ledger, "2027-04-01")]).toEqual([12, 7]);
+    const spare = spareBy(ledger, pto(10)[2027], 2027);
+    expect([spare("2027-02-01"), spare("2027-05-03")]).toEqual([12, 7]);
+  });
+
+  it("checks it before saving", () => {
+    expect(validatePlanner({ carriedPto }, DEFAULT_PLANNER).carriedPto).toEqual(carriedPto);
+    expect(() => validatePlanner({ carriedPto: { 2027: { days: 5, expires: "March" } } }, DEFAULT_PLANNER)).toThrow();
   });
 });

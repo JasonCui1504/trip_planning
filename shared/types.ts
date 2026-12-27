@@ -379,6 +379,13 @@ export interface PtoYear {
   until?: string;
 }
 
+/** PTO brought over from the year before, on top of the year's own, that's lost if not used in time. */
+export interface CarriedPto {
+  days: number;
+  /** The last day it can be used. */
+  expires: string;
+}
+
 /** PTO worked out from what's earned by the first quitting date, next to the PTO entered by hand. */
 export interface EarnedPto {
   /** Count this instead of the entered PTO. */
@@ -463,6 +470,8 @@ export interface Planner {
   pto: Record<string, PtoYear>;
   /** By year. Never shown to anyone else: it would give away a quitting date. */
   earnedPto: Record<string, EarnedPto>;
+  /** By year. */
+  carriedPto: Record<string, CarriedPto>;
   /** Sick days by year, a balance of their own. Never shown to anyone else. */
   sick: Record<string, { days: number; perMonth: number }>;
   /** Days marked on the calendar, by date. A trip's own PTO isn't here, only days outside trips and sick days. */

@@ -44,7 +44,7 @@ export function PlannerSettings({ year, planner, actions, onClose }: { year: num
       <form className="form-grid" onSubmit={submit}>
         <label>
           PTO days on Jan 1
-          <input type="number" min={0} step={0.5} value={pto.days} placeholder="Including carry-over" onChange={(e) => setPto({ ...pto, days: e.target.value })} autoFocus />
+          <input type="number" min={0} step={0.5} value={pto.days} placeholder="Not counting carry-over" onChange={(e) => setPto({ ...pto, days: e.target.value })} autoFocus />
         </label>
         <label>
           Earned each month

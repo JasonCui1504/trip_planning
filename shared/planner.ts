@@ -1,7 +1,7 @@
 // The planner's arithmetic: what each trip costs in PTO, whether the year adds
 // up, and which dates give the most days at home. Pure functions, no I/O.
 
-import type { CalendarEntry, DayMark, DayType, EarnedPto, EntryUse, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
+import type { CalendarEntry, DayMark, DayType, CarriedPto, EarnedPto, EntryUse, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
 
 export type { DayType, TripDay };
 
@@ -89,6 +89,7 @@ export const DEFAULT_PLANNER: Planner = {
   extraHolidays: [],
   pto: {},
   earnedPto: {},
+  carriedPto: {},
   sick: {},
   daysOff: {},
   categories: [
@@ -203,6 +204,8 @@ export function earnedPto(planner: Planner, year: number): PtoYear {
 /** The PTO the year is planned with: what's been entered, or what's earned if that's switched on. */
 export const ptoFor = (planner: Planner, year: number): PtoYear | undefined => (planner.earnedPto[year]?.use ? earnedPto(planner, year) : planner.pto[year]);
 
+export const carriedPto = (planner: Planner, year: number): CarriedPto => planner.carriedPto[year] ?? { days: 0, expires: `${year}-03-31` };
+
 /** PTO you can use on a date: January 1's days, plus what's been earned since, less the reserve. */
 export function ptoAvailable(pto: PtoYear, date: string): number {
   const by = pto.until && date > pto.until ? pto.until : date;
@@ -224,9 +227,15 @@ export interface PtoLedger {
   /** The first date the PTO doesn't stretch to. */
   shortOn?: string;
   used: number;
-  /** By December, everything earned less everything planned. */
+  /** By December, everything earned less everything planned. Carried-over days still unused aren't in it. */
   left?: number;
+  /** Carried-over days, which are used before any others, and how many the plan leaves to use by then. */
+  carried: CarriedPto & { left: number };
 }
+
+/** PTO that can still be planned from a date on: carried-over days count until they expire. */
+export const ptoToPlan = (ledger: PtoLedger, from: string): number | undefined =>
+  ledger.left === undefined ? undefined : Math.max(0, Math.floor(ledger.left + (from <= ledger.carried.expires ? ledger.carried.left : 0)));
 
 export function ptoLedger(trips: Trip[], planner: Planner, cal: WorkCalendar, year: number): PtoLedger {
   const pto = ptoFor(planner, year);
@@ -236,20 +245,30 @@ export function ptoLedger(trips: Trip[], planner: Planner, cal: WorkCalendar, ye
     .filter(([date, mark]) => PTO_OF[mark] && date.startsWith(`${year}-`) && isWorkday(cal, date) && !included.some((t) => t.startDate <= date && t.endDate >= date))
     .map(([date, mark]) => ({ date, cost: PTO_OF[mark] }))
     .sort((a, b) => a.date.localeCompare(b.date));
+  const carried = carriedPto(planner, year);
   let used = 0;
+  // Used while the carried-over days last.
+  let early = 0;
   let shortOn: string | undefined;
   const rows: LedgerRow[] = [];
-  const events: { date: string; cost: number; trip?: Trip }[] = [
-    ...included.map((trip) => ({ trip, date: trip.startDate < `${year}-01-01` ? `${year}-01-01` : trip.startDate, cost: ptoCost(tripDays(trip, cal), year) })),
-    ...loose,
+  const events: { date: string; cost: number; early: number; trip?: Trip }[] = [
+    ...included.map((trip) => {
+      const days = tripDays(trip, cal);
+      return { trip, date: trip.startDate < `${year}-01-01` ? `${year}-01-01` : trip.startDate, cost: ptoCost(days, year), early: ptoCost(days.filter((d) => d.date <= carried.expires), year) };
+    }),
+    ...loose.map((d) => ({ ...d, early: d.date <= carried.expires ? d.cost : 0 })),
   ];
-  for (const { date, cost, trip } of events.sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const { date, cost, early: before, trip } of events.sort((a, b) => a.date.localeCompare(b.date))) {
     used += cost;
-    const left = pto && round(ptoAvailable(pto, date) - used);
+    early += before;
+    // Once they've expired, only the carried-over days already used count.
+    const extra = date <= carried.expires && before === cost ? carried.days : Math.min(carried.days, early);
+    const left = pto && round(ptoAvailable(pto, date) + extra - used);
     if (cost > 0 && left !== undefined && left < 0) shortOn ??= date;
     if (trip) rows.push({ trip, cost, left });
   }
-  return { rows, loose, shortOn, used, left: pto && round(ptoAvailable(pto, `${year}-12-31`) - used) };
+  const spent = Math.min(carried.days, early);
+  return { rows, loose, shortOn, used, left: pto && round(ptoAvailable(pto, `${year}-12-31`) + spent - used), carried: { ...carried, left: round(carried.days - spent) } };
 }
 
 /** The year's sick days: used, left by December, and the first date they don't stretch to. */
@@ -389,8 +408,10 @@ export function spareBy(ledger: PtoLedger, pto: PtoYear, year: number): (date: s
     const events = [...ledger.rows.map((r) => ({ date: r.trip.startDate, cost: r.cost })), ...ledger.loose].filter((e) => e.cost > 0);
     const usedBy = (d: string) => events.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0);
     const usedBefore = usedBy(date);
+    // PTO added before they expire uses up carried-over days first.
+    const extra = ledger.carried.days - (date <= ledger.carried.expires ? 0 : ledger.carried.left);
     const later = events.filter((e) => e.date > date).map((e) => ptoAvailable(pto, e.date) - usedBy(e.date));
-    return Math.min(ptoAvailable(pto, date) - usedBefore, ...later, ptoAvailable(pto, `${year}-12-31`) - ledger.used);
+    return extra + Math.min(ptoAvailable(pto, date) - usedBefore, ...later, ptoAvailable(pto, `${year}-12-31`) - ledger.used);
   };
 }
 

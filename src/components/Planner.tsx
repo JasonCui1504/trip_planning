@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NoteList, Planner as PlannerData, Trip, TripPlan } from "../../shared/types.ts";
 import { daysThere, overlaps, planOf, ptoLedger, ptoShortfall, workCalendar } from "../../shared/planner.ts";
-import { workLeft } from "../../shared/timeoff.ts";
 import { api } from "../api.ts";
-import { daysBetween, longDate, money, shortDate, today } from "../format.ts";
+import { daysBetween, money, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { NoteListModal } from "./CalendarNotes.tsx";
 import { DaysOffCalendar } from "./DaysOffCalendar.tsx";
@@ -92,8 +91,6 @@ export function Planner() {
   const ledger = ptoLedger(trips, planner, cal, year);
   const homeDays = new Set(inYear.filter((t) => planOf(t).include && planOf(t).kind === "home").flatMap(daysThere)).size;
   const next = trips.flatMap((t) => deadlines(t).map((item) => ({ trip: t, item }))).sort((a, b) => a.item.cancelBy!.localeCompare(b.item.cancelBy!))[0];
-  const work = workLeft(planner, trips, today(), year);
-  const workUntil = `${work.quitting ? "Until you quit" : "Through"} ${longDate(work.until)}`;
   const openCredits = planner.credits.filter((c) => !c.used && c.expires >= today()).sort((a, b) => a.expires.localeCompare(b.expires));
 
   return (
@@ -122,16 +119,6 @@ export function Planner() {
       {error && <p className="error" role="alert">{error}</p>}
 
       <section className="planner-tiles">
-        <div className="card stat">
-          <span className="stat-label">In-person days left</span>
-          <span className="stat-value">{work.inPerson}</span>
-          <span className="muted small">{workUntil}</span>
-        </div>
-        <div className="card stat">
-          <span className="stat-label">Work days left</span>
-          <span className="stat-value">{work.total}</span>
-          <span className="muted small">{work.total - work.inPerson} of them from home or remote</span>
-        </div>
         <div className="card stat">
           <span className="stat-label">PTO left in {year}</span>
           {ledger.left === undefined ? (
