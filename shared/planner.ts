@@ -1,7 +1,7 @@
 // The planner's arithmetic: what each trip costs in PTO, whether the year adds
 // up, and which dates give the most days at home. Pure functions, no I/O.
 
-import type { DayMark, DayType, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
+import type { CalendarEntry, DayMark, DayType, EntryUse, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
 
 export type { DayType, TripDay };
 
@@ -48,6 +48,20 @@ export const US_HOLIDAYS: { key: string; name: string; on: (year: number) => str
 /** Weekend holidays are taken on the nearest weekday: Saturday's on Friday, Sunday's on Monday. */
 const observed = (date: string) => addDays(date, weekday(date) === 6 ? -1 : weekday(date) === 0 ? 1 : 0);
 
+const isWeekend = (date: string) => weekday(date) === 0 || weekday(date) === 6;
+
+/** What a new entry in a category starts out using. */
+export const defaultUse = (categoryId: string): EntryUse => (categoryId === "holiday" ? "off" : categoryId === "medical" ? "sick" : "none");
+
+export const entryUses = (e: Pick<CalendarEntry, "uses" | "dayOff" | "categoryId">): EntryUse => e.uses ?? (e.dayOff ? (e.categoryId === "medical" ? "sick" : "off") : "none");
+
+/** The days an entry covers. Time off skips the weekends inside it, unless it's only a weekend. */
+export function entryDays(e: CalendarEntry): string[] {
+  const days = eachDay(e.start, e.end);
+  const weekdays = days.filter((d) => !isWeekend(d));
+  return entryUses(e) === "none" || !weekdays.length ? days : weekdays;
+}
+
 /** Paid holidays as the days you actually get off, date → name. */
 export function holidayMap(planner: Planner, years: number[]): Map<string, string> {
   const out = new Map<string, string>();
@@ -62,7 +76,7 @@ export function holidayMap(planner: Planner, years: number[]): Map<string, strin
         out.set(day, out.has(day) ? `${out.get(day)}, ${name}` : name);
       }
   for (const h of planner.extraHolidays) out.set(h.date, h.name);
-  for (const e of planner.entries) if (e.dayOff) for (const day of eachDay(e.start, e.end)) if (!out.has(day)) out.set(day, e.name);
+  for (const e of planner.entries) if (entryUses(e) === "off") for (const day of entryDays(e)) if (!out.has(day)) out.set(day, e.name);
   return out;
 }
 
@@ -93,12 +107,12 @@ export const planOf = (trip: Pick<Trip, "plan">): TripPlan => trip.plan ?? DEFAU
 /** Calendar entries and dated notes by date, for drawing on the calendar. */
 export function calendarMarks(planner: Planner): Map<string, { id: string; categoryId: string; label: string }[]> {
   const out = new Map<string, { id: string; categoryId: string; label: string }[]>();
-  const add = (start: string, end: string, mark: { id: string; categoryId: string; label: string }) => {
-    for (const day of eachDay(start, end)) out.set(day, [...(out.get(day) ?? []), mark]);
+  const add = (days: string[], mark: { id: string; categoryId: string; label: string }) => {
+    for (const day of days) out.set(day, [...(out.get(day) ?? []), mark]);
   };
-  for (const e of planner.entries) add(e.start, e.end, { id: e.id, categoryId: e.categoryId, label: e.name });
+  for (const e of planner.entries) add(entryDays(e), { id: e.id, categoryId: e.categoryId, label: e.name });
   for (const l of planner.noteLists)
-    for (const n of l.notes) if (n.start) add(n.start, n.end ?? n.start, { id: n.id, categoryId: l.categoryId, label: n.text ? `${l.name}: ${n.text}` : l.name });
+    for (const n of l.notes) if (n.start) add(eachDay(n.start, n.end ?? n.start), { id: n.id, categoryId: l.categoryId, label: n.text ? `${l.name}: ${n.text}` : l.name });
   return out;
 }
 
@@ -121,12 +135,18 @@ export const sickOn = (cal: WorkCalendar, date: string) => (cal.marks[date] && i
 
 export function workCalendar(planner: Planner, years: number[]): WorkCalendar {
   const holidays = holidayMap(planner, years);
+  const marks: Record<string, DayMark> = {};
+  for (const e of planner.entries) {
+    const use = entryUses(e);
+    if (use === "sick" || use === "pto") for (const day of entryDays(e)) marks[day] = use;
+  }
   return {
     holidays,
-    marks: planner.daysOff,
+    // A day marked by hand wins over an entry.
+    marks: { ...marks, ...planner.daysOff },
     type: (date) => {
       const day = weekday(date);
-      if (day === 0 || day === 6) return "weekend";
+      if (isWeekend(date)) return "weekend";
       if (holidays.has(date)) return "holiday";
       return planner.wfhDays.includes(day) ? "wfh" : "office";
     },

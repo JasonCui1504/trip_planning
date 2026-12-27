@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { US_HOLIDAYS } from "../shared/planner.ts";
-import { CATEGORY_COLORS, type Category, type CategoryColor, type DayChoice, type DayMark, type Planner, type SearchParamsMap, type TripInput, type TripPlan } from "../shared/types.ts";
+import { entryUses, US_HOLIDAYS } from "../shared/planner.ts";
+import { CATEGORY_COLORS, type Category, type CategoryColor, type DayChoice, type DayMark, type EntryUse, type Planner, type SearchParamsMap, type TripInput, type TripPlan } from "../shared/types.ts";
 import { isValidDate } from "./dates.ts";
 
 export class ValidationError extends Error {}
@@ -88,6 +88,7 @@ const num = (body: Body, key: string, max: number): number => {
 const id = (body: Body) => (typeof body.id === "string" && body.id ? body.id : randomUUID());
 
 const DAY_MARKS: DayMark[] = ["pto", "half", "sick", "half-sick"];
+const ENTRY_USES: EntryUse[] = ["none", "off", "sick", "pto"];
 const DAY_CHOICES: DayChoice[] = ["pto", "half", "work"];
 
 export function validatePlan(value: unknown): TripPlan {
@@ -157,7 +158,11 @@ export function validatePlanner(b: Body, existing: Planner): Planner {
     });
     if (!next.categories.length) throw new ValidationError("Keep at least one category");
   }
-  if (b.entries !== undefined) next.entries = list(b.entries, "entries").map((e) => ({ id: id(e), categoryId: str(e, "categoryId"), name: str(e, "name"), ...span(e), dayOff: e.dayOff === true }));
+  if (b.entries !== undefined) next.entries = list(b.entries, "entries").map((e) => {
+      if (e.uses !== undefined && !ENTRY_USES.includes(e.uses as EntryUse)) throw new ValidationError(`"uses" must be one of ${ENTRY_USES.join(", ")}`);
+      const categoryId = str(e, "categoryId");
+      return { id: id(e), categoryId, name: str(e, "name"), ...span(e), uses: entryUses({ categoryId, uses: e.uses as EntryUse | undefined, dayOff: e.dayOff === true }) };
+    });
   if (b.noteLists !== undefined)
     next.noteLists = list(b.noteLists, "noteLists").map((l) => ({
       id: id(l),

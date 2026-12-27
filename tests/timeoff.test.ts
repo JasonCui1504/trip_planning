@@ -104,13 +104,28 @@ it("checks marked days before saving them", () => {
 });
 
 describe("calendar entries and notes", () => {
-  const entry = { id: "e", categoryId: "holiday", name: "Lunar New Year", start: "2027-02-08", end: "2027-02-09", dayOff: true };
+  const entry = { id: "e", categoryId: "holiday", name: "Lunar New Year", start: "2027-02-08", end: "2027-02-09", uses: "off" as const };
   const noteLists = [{ id: "l", name: "Surgery", categoryId: "medical", notes: [{ id: "a", text: "Quiet at work", start: "2027-03-01", end: "2027-03-03" }, { id: "b", text: "Ask about recovery" }] }];
 
   it("needs no PTO for an entry you have off, and leaves other days alone", () => {
     const week = trip("2027-02-08", "2027-02-12");
     expect(ptoCost(tripDays(week, make({ entries: [entry] }).cal))).toBe(3);
-    expect(ptoCost(tripDays(week, make({ entries: [{ ...entry, dayOff: false }], noteLists }).cal))).toBe(5);
+    expect(ptoCost(tripDays(week, make({ entries: [{ ...entry, uses: "none" }], noteLists }).cal))).toBe(5);
+  });
+
+  it("takes a medical entry's workdays from sick days, not its weekend", () => {
+    // Wednesday to Tuesday, as first saved with only `dayOff`.
+    const surgery = { id: "s", categoryId: "medical", name: "Surgery", start: "2027-04-14", end: "2027-04-20", dayOff: true };
+    const { planner, cal } = make({ entries: [surgery], sick: { 2027: { days: 8, perMonth: 0 } }, pto: pto(10) });
+    expect(sickLedger(planner, cal, 2027)).toMatchObject({ used: 5, left: 3 });
+    expect(ptoLedger([], planner, cal, 2027).used).toBe(0);
+    expect([...calendarMarks(planner).keys()]).toEqual(["2027-04-14", "2027-04-15", "2027-04-16", "2027-04-19", "2027-04-20"]);
+    expect(cal.holidays.has("2027-04-17")).toBe(false);
+    const asPto = make({ entries: [{ ...surgery, uses: "pto" }], pto: pto(10) });
+    expect(ptoLedger([], asPto.planner, asPto.cal, 2027).used).toBe(5);
+    const [seen] = withCompanions([trip("2027-04-12", "2027-04-16", { sharedWith: ["sam"] })], "sam", new Map([["owner", "Alex"], ["sam", "Sam"]]), new Map([["owner", planner]]));
+    expect(JSON.stringify(seen)).not.toMatch(/sick/);
+    expect(seen.companions).toEqual([expect.objectContaining({ pto: 5 })]);
   });
 
   it("puts entries and dated notes on the calendar", () => {
@@ -128,6 +143,6 @@ describe("calendar entries and notes", () => {
   it("checks them before saving", () => {
     const save = (b: object) => validatePlanner(b as Record<string, unknown>, DEFAULT_PLANNER);
     expect(save({ entries: [entry], noteLists })).toMatchObject({ entries: [entry], noteLists, categories: DEFAULT_PLANNER.categories });
-    for (const bad of [{ entries: [{ ...entry, end: "2027-02-01" }] }, { entries: [{ ...entry, end: "2029-02-01" }] }, { entries: [{ ...entry, name: "" }] }, { categories: [] }, { categories: [{ name: "X", color: "url(x)" }] }, { noteLists: [{ name: "", categoryId: "medical" }] }]) expect(() => save(bad)).toThrow();
+    for (const bad of [{ entries: [{ ...entry, end: "2027-02-01" }] }, { entries: [{ ...entry, end: "2029-02-01" }] }, { entries: [{ ...entry, name: "" }] }, { entries: [{ ...entry, uses: "vacation" }] }, { categories: [] }, { categories: [{ name: "X", color: "url(x)" }] }, { noteLists: [{ name: "", categoryId: "medical" }] }]) expect(() => save(bad)).toThrow();
   });
 });

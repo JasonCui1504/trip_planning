@@ -1,4 +1,4 @@
-import { DEFAULT_PLAN, DEFAULT_PLANNER, ptoCost, ptoLedger, tripDays, workCalendar } from "../shared/planner.ts";
+import { DEFAULT_PLAN, DEFAULT_PLANNER, entryUses, ptoCost, ptoLedger, tripDays, workCalendar } from "../shared/planner.ts";
 import { OWNER, type Planner, type Trip, type TripCompanion, type TripPlan } from "../shared/types.ts";
 
 /**
@@ -37,7 +37,7 @@ export function withCompanions(all: StoredTrip[], userId: string, names: Map<str
     const companions = peopleOn(trip).filter((id) => id !== userId && names.has(id)).map((id): TripCompanion => {
       const own = planners.get(id) ?? DEFAULT_PLANNER;
       // Their sick days stay private: the trip looks as it would without them.
-      const planner = { ...own, sick: {}, daysOff: Object.fromEntries(Object.entries(own.daysOff).filter(([, mark]) => mark === "pto" || mark === "half")) };
+      const planner = { ...own, sick: {}, entries: own.entries.filter((e) => entryUses(e) !== "sick"), daysOff: Object.fromEntries(Object.entries(own.daysOff).filter(([, mark]) => mark === "pto" || mark === "half")) };
       const year = Number(trip.startDate.slice(0, 4));
       const cal = workCalendar(planner, [year, Number(trip.endDate.slice(0, 4))]);
       const theirs = tripFor(trip, id);
