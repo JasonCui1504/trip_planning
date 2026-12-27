@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Planner, Trip } from "../../shared/types.ts";
-import { addDays, bestStays, daysThere, eachDay, planOf, planVisits, sickOn, spareBy, stayToTrip, type HomeSearch, type HomeWindow, type PtoLedger, type WorkCalendar } from "../../shared/planner.ts";
+import { addDays, bestStays, daysThere, eachDay, planOf, planVisits, ptoFor, sickOn, spareBy, stayToTrip, type HomeSearch, type HomeWindow, type PtoLedger, type WorkCalendar } from "../../shared/planner.ts";
 import { longDate, today } from "../format.ts";
 import { plural, type PlannerActions } from "./Planner.tsx";
 import { blockedBy } from "./PlannerTrips.tsx";
@@ -26,7 +26,7 @@ export function HomeFinder({ year, trips, planner, ledger, cal, actions }: { yea
   // Sick days are for recovering, not flying.
   const blocked = useMemo(() => new Set([...blockedBy(trips), ...Object.keys(cal.marks).filter((d) => sickOn(cal, d) > 0)]), [trips, cal]);
   const search: HomeSearch = { cal, from, to, year, maxDays, blocked };
-  const ptoYear = planner.pto[year];
+  const ptoYear = ptoFor(planner, year);
 
   const plan = useMemo(() => {
     if (mode !== "year" || !valid) return [];
@@ -38,7 +38,7 @@ export function HomeFinder({ year, trips, planner, ledger, cal, actions }: { yea
         if (there.length) for (const d of eachDay(addDays(there[0], -gapWeeks * 7), addDays(there[there.length - 1], gapWeeks * 7))) spaced.add(d);
       }
     return planVisits({ ...search, blocked: spaced, visits, pto, gapDays: gapWeeks * 7, ptoUsableBy: ptoYear && spareBy(ledger, ptoYear, year) });
-  }, [mode, valid, blocked, trips, cal, from, to, maxDays, visits, pto, gapWeeks, ledger]);
+  }, [mode, valid, blocked, trips, cal, from, to, maxDays, visits, pto, gapWeeks, planner, ledger]);
 
   // What each extra PTO day buys on a single trip.
   const byPto = useMemo(() => (mode === "one" && valid ? Array.from({ length: 7 }, (_, n) => ({ n, stays: bestStays(n, search) })) : []), [mode, valid, blocked, cal, from, to, maxDays]);

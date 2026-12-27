@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { CalendarEntry, DayMark, NoteList, Planner, Trip, TripDay } from "../../shared/types.ts";
-import { addDays, calendarMarks, defaultUse, eachDay, entryDays, entryUses, isWorkday, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
+import { addDays, calendarMarks, DEFAULT_EARNED, defaultUse, eachDay, earnedPto, entryDays, entryUses, firstQuit, isWorkday, ptoAvailable, ptoFor, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, tripDates, type Break, type BreakOption, type OffMode } from "../../shared/timeoff.ts";
 import { STATE_LABEL } from "../../shared/yearView.ts";
 import { dateRange, longDate, shortDate, today } from "../format.ts";
@@ -201,6 +201,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
           </form>
         </div>
 
+        <PtoSource year={year} planner={planner} actions={actions} onSettings={onSettings} />
         <div className="days-off-balance">
           {balance("PTO left", ledger)}
           {balance("Sick days left", sick)}
@@ -348,6 +349,62 @@ return category || canMark(date, brush) ? (
   );
 }
 
+/** Which PTO the year is planned with: the entered days, or what's earned by the first quitting date. */
+function PtoSource({ year, planner, actions, onSettings }: { year: number; planner: Planner; actions: PlannerActions; onSettings: () => void }) {
+  const earned = planner.earnedPto[year] ?? DEFAULT_EARNED;
+  const quit = firstQuit(planner, year);
+  const entered = planner.pto[year];
+  const total = (p: Parameters<typeof ptoAvailable>[0]) => ptoAvailable(p, `${year}-12-31`);
+  const save = (patch: Partial<typeof earned>) => actions.saveSettings({ earnedPto: { ...planner.earnedPto, [year]: { ...earned, ...patch } } }).catch(() => {});
+  const field = (label: string, key: "days" | "perMonth") => (
+    <label>
+      {label}
+      <input
+        key={earned[key]}
+        type="number"
+        min={0}
+        max={key === "days" ? 366 : 31}
+        step={0.01}
+        defaultValue={earned[key]}
+        onBlur={(e) => {
+          if (!e.target.checkValidity()) return void (e.target.value = String(earned[key]));
+          if (Number(e.target.value) !== earned[key]) save({ [key]: Number(e.target.value) });
+        }}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      />
+    </label>
+  );
+  return (
+    <div className="pto-source">
+      <div className="chips" role="group" aria-label="PTO to plan with">
+        <button className={`chip ${earned.use ? "" : "active"}`} aria-pressed={!earned.use} onClick={() => save({ use: false })}>
+          PTO I entered{entered && `: ${total(entered)}`}
+        </button>
+        <button className={`chip ${earned.use ? "active" : ""}`} aria-pressed={earned.use} onClick={() => save({ use: true })}>
+          Earned {quit ? `by ${shortDate(quit)}` : "this year"}: {total(earnedPto(planner, year))}
+        </button>
+      </div>
+      {earned.use ? (
+        <>
+          <div className="pto-source-fields">
+            {field("Earned each month", "perMonth")}
+            {field("Already saved on Jan 1", "days")}
+          </div>
+          <p className="muted small">
+            {quit ? `Stops at your first quitting date, ${longDate(quit)}. Days after it need no PTO.` : `No quitting date in ${year}, so this is the whole year.`} Each month's days count once the month ends.
+          </p>
+        </>
+      ) : (
+        !entered && (
+          <button className="link-btn small" onClick={onSettings}>
+            Enter your PTO
+          </button>
+        )
+      )}
+    </div>
+  );
+}
+
 function BreakTable<T extends Break>({ breaks, action }: { breaks: T[]; action?: (b: T) => ReactNode }) {
   return (
     <div className="table-scroll">
@@ -394,7 +451,7 @@ function BestUse({ year, trips, planner, ledger, cal, mode, setMode, onTry }: { 
 
   const ladder = useMemo(() => (view === "one" ? Array.from({ length: STEPS }, (_, i) => longestBreaks(i + 1, search)) : []), [view, year, cal, trips, mode]);
   const plan = useMemo(() => {
-    const allowance = planner.pto[year];
+    const allowance = ptoFor(planner, year);
     return view === "year" ? bestYear({ ...search, pto, minDays, gapDays: gapWeeks * 7, ptoUsableBy: allowance && spareBy(ledger, allowance, year) }) : [];
   }, [view, year, cal, trips, mode, pto, minDays, gapWeeks, planner, ledger]);
 

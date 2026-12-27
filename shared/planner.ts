@@ -1,7 +1,7 @@
 // The planner's arithmetic: what each trip costs in PTO, whether the year adds
 // up, and which dates give the most days at home. Pure functions, no I/O.
 
-import type { CalendarEntry, DayMark, DayType, EntryUse, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
+import type { CalendarEntry, DayMark, DayType, EarnedPto, EntryUse, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
 
 export type { DayType, TripDay };
 
@@ -88,6 +88,7 @@ export const DEFAULT_PLANNER: Planner = {
   holidays: ["new-year", "memorial", "july-4", "labor", "thanksgiving", "christmas"],
   extraHolidays: [],
   pto: {},
+  earnedPto: {},
   sick: {},
   daysOff: {},
   categories: [
@@ -122,13 +123,15 @@ export interface WorkCalendar {
   type: (date: string) => DayType;
   holidays: Map<string, string>;
   marks: Record<string, DayMark>;
+  /** After the last day worked, so there's nothing to take time off from. */
+  gone: (date: string) => boolean;
 }
 
 const PTO_OF: Record<DayMark, number> = { pto: 1, half: 0.5, sick: 0, "half-sick": 0 };
 const SICK_OF: Record<DayMark, number> = { pto: 0, half: 0, sick: 1, "half-sick": 0.5 };
 
 /** Whether a date would be a normal working day, at home or in the office. */
-export const isWorkday = (cal: WorkCalendar, date: string) => cal.type(date) === "office" || cal.type(date) === "wfh";
+export const isWorkday = (cal: WorkCalendar, date: string) => !cal.gone(date) && (cal.type(date) === "office" || cal.type(date) === "wfh");
 
 /** How much of a date is taken sick. Marks on weekends and holidays count for nothing. */
 export const sickOn = (cal: WorkCalendar, date: string) => (cal.marks[date] && isWorkday(cal, date) ? SICK_OF[cal.marks[date]] : 0);
@@ -142,6 +145,10 @@ export function workCalendar(planner: Planner, years: number[]): WorkCalendar {
   }
   return {
     holidays,
+    gone: (date) => {
+      const until = planner.earnedPto[date.slice(0, 4)]?.use && firstQuit(planner, Number(date.slice(0, 4)));
+      return Boolean(until && date > until);
+    },
     // A day marked by hand wins over an entry.
     marks: { ...marks, ...planner.daysOff },
     type: (date) => {
@@ -158,7 +165,7 @@ export function tripDays(trip: Pick<Trip, "startDate" | "endDate" | "plan">, cal
   return eachDay(trip.startDate, trip.endDate).map((date) => {
     const type = cal.type(date);
     const day = (state: TripDay["state"], pto = 0): TripDay => ({ date, type, state, pto });
-    if (type === "weekend" || type === "holiday") return day("off");
+    if (type === "weekend" || type === "holiday" || cal.gone(date)) return day("off");
     const sick = sickOn(cal, date);
     if (sick === 1) return day("sick");
     if ((plan.leaveAfterWork && date === trip.startDate) || (plan.backBeforeWork && date === trip.endDate)) return day("travel");
@@ -178,8 +185,30 @@ export function daysThere(trip: Pick<Trip, "startDate" | "endDate" | "plan">): s
 
 // ---------- The year's PTO ----------
 
+/** 1.67 a month doesn't add up exactly in floating point. */
+const round = (n: number) => Math.round(n * 100) / 100;
+
+export const DEFAULT_EARNED: EarnedPto = { use: false, days: 0, perMonth: 1.67 };
+
+/** The first quitting date marked in a year. */
+export const firstQuit = (planner: Planner, year: number): string | undefined =>
+  planner.entries.filter((e) => e.categoryId === "quitting" && e.start.startsWith(`${year}-`)).map((e) => e.start).sort()[0];
+
+/** What's earned over a year, or up to the first quitting date in it. */
+export function earnedPto(planner: Planner, year: number): PtoYear {
+  const { days, perMonth } = planner.earnedPto[year] ?? DEFAULT_EARNED;
+  return { days, perMonth, reserve: 0, until: firstQuit(planner, year) ?? `${year}-12-31` };
+}
+
+/** The PTO the year is planned with: what's been entered, or what's earned if that's switched on. */
+export const ptoFor = (planner: Planner, year: number): PtoYear | undefined => (planner.earnedPto[year]?.use ? earnedPto(planner, year) : planner.pto[year]);
+
 /** PTO you can use on a date: January 1's days, plus what's been earned since, less the reserve. */
-export const ptoAvailable = (pto: PtoYear, date: string) => pto.days + pto.perMonth * (Number(date.slice(5, 7)) - 1) - pto.reserve;
+export function ptoAvailable(pto: PtoYear, date: string): number {
+  const by = pto.until && date > pto.until ? pto.until : date;
+  const monthDone = pto.until !== undefined && addDays(by, 1).endsWith("-01");
+  return round(pto.days + pto.perMonth * (Number(by.slice(5, 7)) - (monthDone ? 0 : 1)) - pto.reserve);
+}
 
 export interface LedgerRow {
   trip: Trip;
@@ -200,7 +229,7 @@ export interface PtoLedger {
 }
 
 export function ptoLedger(trips: Trip[], planner: Planner, cal: WorkCalendar, year: number): PtoLedger {
-  const pto = planner.pto[year];
+  const pto = ptoFor(planner, year);
   const included = trips.filter((t) => planOf(t).include && t.startDate <= `${year}-12-31` && t.endDate >= `${year}-01-01`);
   // On a trip's dates the trip decides, so a day is never paid for twice.
   const loose = Object.entries(cal.marks)
@@ -216,11 +245,11 @@ export function ptoLedger(trips: Trip[], planner: Planner, cal: WorkCalendar, ye
   ];
   for (const { date, cost, trip } of events.sort((a, b) => a.date.localeCompare(b.date))) {
     used += cost;
-    const left = pto && ptoAvailable(pto, date) - used;
+    const left = pto && round(ptoAvailable(pto, date) - used);
     if (cost > 0 && left !== undefined && left < 0) shortOn ??= date;
     if (trip) rows.push({ trip, cost, left });
   }
-  return { rows, loose, shortOn, used, left: pto && ptoAvailable(pto, `${year}-12-31`) - used };
+  return { rows, loose, shortOn, used, left: pto && round(ptoAvailable(pto, `${year}-12-31`) - used) };
 }
 
 /** The year's sick days: used, left by December, and the first date they don't stretch to. */
@@ -292,7 +321,7 @@ function staysFrom(start: string, maxPto: number, s: HomeSearch): HomeWindow[] {
   let wfh = 0;
   let day = start;
   for (let days = 1; days <= s.maxDays; days++, day = addDays(day, 1)) {
-    if (day > last || s.blocked?.has(day)) break;
+    if (day > last || s.blocked?.has(day) || s.cal.gone(day)) break;
     const type = s.cal.type(day);
     if (type === "wfh") wfh++;
     if (type === "office") {
