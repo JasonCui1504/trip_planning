@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { FlightSearch, HotelSearch, Offer, Planner } from "../../shared/types.ts";
 import {
   AIRLINES,
+  airlineValues,
   airlineName,
   awardFees,
   bonusFor,
@@ -206,6 +207,8 @@ export function PointsOptimizer() {
 
       <QuickCheck wallet={wallet} bonuses={saved.bonuses} date={date} />
 
+      <PointsToMoney />
+
       <section className="card">
         <h2 className="section-title">Your points</h2>
         <div className="points-cards">
@@ -404,6 +407,48 @@ function QuickCheck({ wallet, bonuses, date }: Omit<Context, "fees">) {
           <p className="muted">Enter the cash price and the points price, both for the same flight.</p>
         )}
       </div>
+    </section>
+  );
+}
+
+/** What an amount of points is usually worth in dollars, at every airline. */
+function PointsToMoney() {
+  const [amount, setAmount] = useState("10000");
+  const rows = airlineValues(Math.max(0, Number(amount) || 0));
+  const half = Math.ceil(rows.length / 2);
+
+  return (
+    <section className="card">
+      <h2 className="section-title">Points to money</h2>
+      <label className="inline">
+        Airline points
+        <input type="number" min={0} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </label>
+      <div className="points-convert">
+        {[rows.slice(0, half), rows.slice(half)].map((part, i) => (
+          <div key={i} className="table-scroll">
+            <table className="stay-table">
+              <thead>
+                <tr>
+                  <th>Airline</th>
+                  <th className="num">Per point</th>
+                  <th className="num">Worth about</th>
+                </tr>
+              </thead>
+              <tbody>
+                {part.map((r) => (
+                  <tr key={r.name}>
+                    <td>{r.name}</td>
+                    <td className="num">{r.average ? cents(r.average) : <span className="muted">Unknown</span>}</td>
+                    <td className="num">{r.worth === undefined ? <span className="muted">Unknown</span> : <strong>{dollars(r.worth)}</strong>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+      <p className="muted small">Based on what each airline's points usually get toward flights, not a cash-out price. A given flight can be better or worse.</p>
     </section>
   );
 }
