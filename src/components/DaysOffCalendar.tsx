@@ -155,6 +155,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
             <li><i className="day-work" /> Trip, working</li>
             <li><i className="cal-holiday" /> Paid holiday</li>
             <li><i className="cal-wfh" /> Work-from-home day</li>
+            <li><i className="cal-weekend" /> Weekend</li>
             {planner.categories.map((c) => (
               <li key={c.id}><i className="legend-bar" style={{ background: colorOf(planner, c.id) }} /> {c.name}</li>
             ))}
