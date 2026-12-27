@@ -1,37 +1,21 @@
 import { useState, type FormEvent } from "react";
 import type { Planner, Trip } from "../../shared/types.ts";
-import { addDays, DEFAULT_PLAN, planOf } from "../../shared/planner.ts";
-import { today } from "../format.ts";
+import { planOf } from "../../shared/planner.ts";
 import { Modal } from "./Modal.tsx";
 import type { PlannerActions } from "./Planner.tsx";
 
 /** Dates, kind of trip and points: what the planner needs to know about a trip. */
-export function PlannerTripModal({ trip, year, planner, actions, onNotes, onClose }: { trip: Trip | null; year: number; planner: Planner; actions: PlannerActions; onNotes: () => void; onClose: () => void }) {
-  const start = [`${year}-01-02`, addDays(today(), 30)].sort()[1];
-  const [name, setName] = useState(trip?.name ?? "");
-  const [startDate, setStart] = useState(trip?.startDate ?? start);
-  const [endDate, setEnd] = useState(trip?.endDate ?? addDays(start, 4));
-  const [plan, setPlan] = useState(trip ? planOf(trip) : DEFAULT_PLAN);
+export function PlannerTripModal({ trip, planner, actions, onClose }: { trip: Trip; planner: Planner; actions: PlannerActions; onClose: () => void }) {
+  const [startDate, setStart] = useState(trip.startDate);
+  const [endDate, setEnd] = useState(trip.endDate);
+  const [plan, setPlan] = useState(planOf(trip));
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (endDate < startDate) return setError("The last day must be on or after the first day.");
-    if (trip) {
-      actions.savePlan(trip, plan, { startDate, endDate });
-      return onClose();
-    }
-    setBusy(true);
-    try {
-      const home = plan.kind === "home";
-      const title = name.trim() || (home ? "Home" : "");
-      await actions.addTrip({ name: title, origin: planner.base, destination: home ? planner.home || "Home" : title, startDate, endDate, travelers: 1, budget: 0, currency: "USD", plan });
-      onClose();
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
+    actions.savePlan(trip, plan, { startDate, endDate });
+    onClose();
   };
 
   const setPoints = (programId: string, patch: { points?: number; spent?: boolean }) =>
@@ -42,22 +26,15 @@ export function PlannerTripModal({ trip, year, planner, actions, onNotes, onClos
     });
 
   return (
-    <Modal title={trip ? trip.name : "Add a trip"} onClose={onClose}>
+    <Modal title={trip.name} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
         <label className="span-2">
           Kind of trip
-          <select value={plan.kind} onChange={(e) => (e.target.value === "notes" ? onNotes() : setPlan({ ...plan, kind: e.target.value as "home" | "away" }))}>
+          <select value={plan.kind} onChange={(e) => setPlan({ ...plan, kind: e.target.value as "home" | "away" })}>
             <option value="away">Somewhere else (weekdays use PTO)</option>
             <option value="home">Going home (work-from-home days are free)</option>
-            {!trip && <option value="notes">Not a trip, just notes</option>}
           </select>
         </label>
-        {!trip && (
-          <label className="span-2">
-            Where
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={plan.kind === "home" ? planner.home || "Home" : "Lisbon, a cabin weekend…"} required={plan.kind === "away"} autoFocus />
-          </label>
-        )}
         <label>
           Leave
           <input type="date" value={startDate} onChange={(e) => setStart(e.target.value)} required />
@@ -94,15 +71,13 @@ export function PlannerTripModal({ trip, year, planner, actions, onNotes, onClos
             })}
           </fieldset>
         )}
-        {trip && <p className="muted small span-2">Bookings and cancellation dates are on the trip's own page, on each item.</p>}
+        <p className="muted small span-2">Bookings and cancellation dates are on the trip's own page, on each item.</p>
         {error && <p className="error span-2">{error}</p>}
         <div className="form-actions span-2">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn btn-primary" disabled={busy}>
-            {trip ? "Save" : busy ? "Adding…" : "Add trip"}
-          </button>
+          <button className="btn btn-primary">Save</button>
         </div>
       </form>
     </Modal>
