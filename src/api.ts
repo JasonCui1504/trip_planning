@@ -6,6 +6,7 @@ import type {
   Offer,
   Person,
   Place,
+  PulledTrip,
   Planner,
   PriceGrid,
   ProviderStatus,
@@ -81,6 +82,7 @@ export const api = {
   planner: () => request<Planner>("GET", "/api/planner"),
   updatePlanner: (patch: Partial<Planner>) => request<Planner>("PATCH", "/api/planner", patch),
   travelBudget: () => request<{ url: string; savedLogin: boolean }>("GET", "/api/travel-budget"),
+  travelBudgetTrips: (login: { username?: string; password?: string }) => request<PulledTrip[]>("POST", "/api/travel-budget/trips", login),
   exportTravelBudget: (id: string, login: { username?: string; password?: string; scenarioId?: string; asNew?: boolean }) =>
     request<Trip>("POST", `/api/trips/${id}/export/travel-budget`, login),
 

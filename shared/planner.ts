@@ -100,6 +100,7 @@ export const DEFAULT_PLANNER: Planner = {
   ],
   entries: [],
   noteLists: [],
+  pulledTrips: [],
   programs: [],
   credits: [],
 };

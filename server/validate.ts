@@ -172,6 +172,7 @@ export function validatePlanner(b: Body, existing: Planner): Planner {
       categoryId: str(l, "categoryId"),
       notes: list(l.notes ?? [], "notes").map((n) => ({ id: id(n), text: str(n, "text", false), ...(n.start ? span(n) : {}) })),
     }));
+  if (b.pulledTrips !== undefined) next.pulledTrips = list(b.pulledTrips, "pulledTrips").map((t) => ({ id: int(t, "id", 0, 1, Number.MAX_SAFE_INTEGER), name: str(t, "name"), ...span(t) }));
   if (b.programs !== undefined) next.programs = list(b.programs, "programs").map((p) => ({ id: id(p), name: str(p, "name"), balance: num(p, "balance", 100_000_000) }));
   if (b.credits !== undefined) {
     next.credits = list(b.credits, "credits").map((c) => ({

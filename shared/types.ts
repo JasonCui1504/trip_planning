@@ -480,8 +480,18 @@ export interface Planner {
   categories: CalendarCategory[];
   entries: CalendarEntry[];
   noteLists: NoteList[];
+  /** Travel budget trips drawn on the calendar as a line. They use no PTO, and only change when pulled again. */
+  pulledTrips: PulledTrip[];
   programs: PointsProgram[];
   credits: CardCredit[];
+}
+
+/** A trip on the travel budget: its id there, name and dates. */
+export interface PulledTrip {
+  id: number;
+  name: string;
+  start: string;
+  end: string;
 }
 
 /** What an export wrote to the travel budget, so the next export can replace it. */

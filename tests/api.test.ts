@@ -11,7 +11,7 @@ import { createMaps, decodePolyline } from "../server/maps.ts";
 import { editPage } from "./fixtures/edit.ts";
 import { googleFlights } from "./fixtures/serpapi.ts";
 import { hotelsComHotelRegions, hotelsComRegions, hotelsComSearch } from "./fixtures/hotelscom.ts";
-import { buildPlan, travelBudgetBase } from "../server/travelBudget.ts";
+import { buildPlan, travelBudgetBase, tripsInPage } from "../server/travelBudget.ts";
 import { destinationOf, variantsOf } from "../src/scenario.ts";
 import { createRegistry } from "../server/providers/index.ts";
 import type { Scenario, Watch } from "../shared/types.ts";
@@ -490,6 +490,39 @@ describe("export to the travel budget", () => {
     expect(plan.doc).toContain("- [x] ANA · Nonstop — $1,800 — conf ABC123");
   });
 
+  /** The travel budget's Trips page as Next.js sends it: JSON in script pushes, split anywhere, with "<" escaped. */
+  const tripsPage = (trips: object[]) => {
+    const data = `1:["$","div",null,{"trips":["not","these"]}]\n2:["$","$L17",null,${JSON.stringify({ trips, today: "2027-01-01" })}]\n`;
+    const push = (text: string) => `<script nonce="x">self.__next_f.push(${JSON.stringify([1, text]).replace(/</g, "\\u003c")})</script>`;
+    return `<html><script>(self.__next_f=self.__next_f||[]).push([0])</script>${push(data.slice(0, 90))}${push(data.slice(90))}</html>`;
+  };
+
+  it("reads the trips in the travel budget's Trips page", () => {
+    const row = { id: 7, name: 'Ski "Tahoe" ]</script> 日本', start_date: "2027-02-04", end_date: "2027-02-07", done: false, doc: "[x] \\", spent: 0 };
+    expect(tripsInPage(tripsPage([row, { ...row, id: 8, name: "$$5 trip" }]))).toEqual([
+      { id: 7, name: row.name, start: "2027-02-04", end: "2027-02-07" },
+      { id: 8, name: "$5 trip", start: "2027-02-04", end: "2027-02-07" },
+    ]);
+    expect(tripsInPage(tripsPage([]))).toEqual([]);
+    expect(() => tripsInPage("<html>Something else</html>")).toThrow("may have changed");
+  });
+
+  it("lists travel budget trips and keeps the picked ones on the planner", async () => {
+    const { db, fetchImpl } = fakeTravelBudget();
+    db.trips.set(2, { name: "Later", start_date: "2027-05-20", end_date: "2027-06-02" });
+    db.trips.set(1, { name: "Sooner", start_date: "2027-02-04", end_date: "2027-02-07" });
+    const app = makeExportApp(fetchImpl);
+    await request(app).post("/api/travel-budget/trips").send({}).expect(400);
+    expect((await request(app).post("/api/travel-budget/trips").send({ username: "jason", password: "nope" }).expect(502)).body.error).toContain("Invalid username or password");
+    const list = (await request(app).post("/api/travel-budget/trips").send({ username: "jason", password: "pw" }).expect(200)).body;
+    expect(list).toEqual([
+      { id: 1, name: "Sooner", start: "2027-02-04", end: "2027-02-07" },
+      { id: 2, name: "Later", start: "2027-05-20", end: "2027-06-02" },
+    ]);
+    expect((await request(app).patch("/api/planner").send({ pulledTrips: list }).expect(200)).body.pulledTrips).toEqual(list);
+    await request(app).patch("/api/planner").send({ pulledTrips: [{ ...list[0], end: "2027-02-01" }] }).expect(400);
+  });
+
   /** A stand-in for travel.jascui.com's API routes, with the same login and validation rules. */
   function fakeTravelBudget() {
     const db = { trips: new Map<number, Record<string, unknown>>(), events: new Map<number, Record<string, unknown>>(), ideas: new Map<number, Record<string, unknown>>(), days: new Map<string, Record<string, unknown>>() };
@@ -503,6 +536,7 @@ describe("export to the travel budget", () => {
         return body.username === "jason" && body.password === "pw" ? json({ ok: true }, 200, { "Set-Cookie": "travel_session=jason:1:abc; HttpOnly; Path=/" }) : json({ error: "Invalid username or password" }, 401);
       }
       if (new Headers(init?.headers).get("Cookie") !== "travel_session=jason:1:abc") return json({ error: "Unauthorized" }, 401);
+      if (url.pathname === "/trips") return new Response(tripsPage([...db.trips].map(([id, t]) => ({ id, ...t }))));
       if (url.pathname.startsWith("/trips/")) return new Response("", { status: db.trips.has(Number(url.pathname.split("/")[2])) ? 200 : 404 });
       const [, , table, id] = url.pathname.split("/");
       if (table === "days") {
