@@ -98,6 +98,7 @@ export const DEFAULT_PLANNER: Planner = {
     { id: "quitting", name: "Quitting date", color: "red" },
     { id: "medical", name: "Medical", color: "pink" },
     { id: "volunteer", name: "Volunteer", color: "green" },
+    { id: "flights", name: "Flights", color: "orange" },
   ],
   entries: [],
   noteLists: [],
@@ -107,13 +108,13 @@ export const DEFAULT_PLANNER: Planner = {
 };
 
 /** Categories every planner has, also ones saved before these existed. They can be renamed but not removed. */
-export const BUILT_IN_CATEGORIES = ["wfh", "volunteer"];
+export const BUILT_IN_CATEGORIES = ["wfh", "volunteer", "flights"];
 
 /** A saved planner with anything it's missing filled in. */
 export function plannerFrom(saved?: Partial<Planner>): Planner {
   const planner = { ...DEFAULT_PLANNER, ...saved };
-  // Someone's own "Volunteer" will do, but only the built-in "Work from home" changes how days count.
-  const has = (b: CalendarCategory) => planner.categories.some((c) => c.id === b.id || (b.id !== "wfh" && c.name.trim().toLowerCase() === b.name.toLowerCase()));
+  // Someone's own "Volunteer" will do, but the built-in "Work from home" changes how days count and "Flights" is drawn as a box.
+  const has = (b: CalendarCategory) => planner.categories.some((c) => c.id === b.id || (b.id === "volunteer" && c.name.trim().toLowerCase() === b.name.toLowerCase()));
   const missing = DEFAULT_PLANNER.categories.filter((c) => BUILT_IN_CATEGORIES.includes(c.id) && !has(c));
   return missing.length ? { ...planner, categories: [...planner.categories, ...missing] } : planner;
 }

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
 import { CATEGORY_COLORS, type CalendarCategory, type CalendarEntry, type CategoryColor, type EntryUse, type NoteList, type Planner, type PlannerNote } from "../../shared/types.ts";
 import { BUILT_IN_CATEGORIES, addDays, defaultUse, entryUses } from "../../shared/planner.ts";
 import { dateRange, longDate } from "../format.ts";
@@ -10,8 +10,16 @@ export const colorOf = (planner: Planner, categoryId: string) => CATEGORY_COLORS
 export const datesLabel = (start: string, end: string) => (start === end ? longDate(start) : dateRange(start, end));
 const MAX_DAYS = 366;
 
-export function CategoryDot({ color }: { color: string }) {
-  return <i className="brush-dot" style={{ background: color }} />;
+/** A category's swatch as it looks on the calendar: working from home and flights are outlines, the rest are filled. */
+export function categoryLook(id: string, color: string): { className?: string; style?: CSSProperties } {
+  if (id === "wfh") return { className: "cal-wfh" };
+  if (id === "flights") return { className: "cal-line", style: { borderColor: color } };
+  return { style: { background: color } };
+}
+
+export function CategoryDot({ id, color }: { id: string; color: string }) {
+  const { className = "", style } = categoryLook(id, color);
+  return <i className={`brush-dot ${className}`} style={style} />;
 }
 
 /** Runs a save, keeping the dialog open with the reason if it fails. */
@@ -124,7 +132,7 @@ export function CategoriesModal({ planner, actions, onClose }: { planner: Planne
       >
         {list.map((c) => (
           <div key={c.id} className="category-row">
-            {c.id === "wfh" ? <i className="brush-dot cal-wfh" /> : <CategoryDot color={CATEGORY_COLORS[c.color]} />}
+            <CategoryDot id={c.id} color={CATEGORY_COLORS[c.color]} />
             <input aria-label="Category name" value={c.name} placeholder="Name" onChange={(e) => change(c.id, { name: e.target.value })} required />
             <select aria-label={`Color for ${c.name || "new category"}`} value={c.color} disabled={c.id === "wfh"} onChange={(e) => change(c.id, { color: e.target.value as CategoryColor })}>
               {colors.map((color) => (
