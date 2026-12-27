@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { CATEGORY_COLORS, type CalendarCategory, type CalendarEntry, type CategoryColor, type EntryUse, type NoteList, type Planner, type PlannerNote } from "../../shared/types.ts";
-import { addDays, defaultUse, entryUses } from "../../shared/planner.ts";
+import { BUILT_IN_CATEGORIES, addDays, defaultUse, entryUses } from "../../shared/planner.ts";
 import { dateRange, longDate } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { Modal } from "./Modal.tsx";
@@ -133,7 +133,7 @@ export function CategoriesModal({ planner, actions, onClose }: { planner: Planne
                 </option>
               ))}
             </select>
-            <button type="button" className="icon-btn" aria-label={`Remove ${c.name || "category"}`} title={c.id === "wfh" ? "Always here, so in-person days can be counted" : inUse(c.id) ? "In use on the calendar or in your notes" : "Remove"} disabled={c.id === "wfh" || inUse(c.id) || list.length === 1} onClick={() => setList(list.filter((x) => x.id !== c.id))}>
+            <button type="button" className="icon-btn" aria-label={`Remove ${c.name || "category"}`} title={BUILT_IN_CATEGORIES.includes(c.id) ? "Always here" : inUse(c.id) ? "In use on the calendar or in your notes" : "Remove"} disabled={BUILT_IN_CATEGORIES.includes(c.id) || inUse(c.id) || list.length === 1} onClick={() => setList(list.filter((x) => x.id !== c.id))}>
               <Icon name="trash" size={15} />
             </button>
           </div>

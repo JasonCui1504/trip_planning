@@ -1,7 +1,7 @@
 // The planner's arithmetic: what each trip costs in PTO, whether the year adds
 // up, and which dates give the most days at home. Pure functions, no I/O.
 
-import type { CalendarEntry, DayMark, DayType, CarriedPto, EarnedPto, EntryUse, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
+import type { CalendarCategory, CalendarEntry, DayMark, DayType, CarriedPto, EarnedPto, EntryUse, Planner, PtoYear, Trip, TripDay, TripPlan } from "./types.ts";
 
 export type { DayType, TripDay };
 
@@ -97,6 +97,7 @@ export const DEFAULT_PLANNER: Planner = {
     { id: "holiday", name: "Holiday", color: "cyan" },
     { id: "quitting", name: "Quitting date", color: "red" },
     { id: "medical", name: "Medical", color: "pink" },
+    { id: "volunteer", name: "Volunteer", color: "green" },
   ],
   entries: [],
   noteLists: [],
@@ -105,10 +106,16 @@ export const DEFAULT_PLANNER: Planner = {
   credits: [],
 };
 
-/** A saved planner with anything it's missing filled in. Working from home is always a category, also for planners saved before it was. */
+/** Categories every planner has, also ones saved before these existed. They can be renamed but not removed. */
+export const BUILT_IN_CATEGORIES = ["wfh", "volunteer"];
+
+/** A saved planner with anything it's missing filled in. */
 export function plannerFrom(saved?: Partial<Planner>): Planner {
   const planner = { ...DEFAULT_PLANNER, ...saved };
-  return planner.categories.some((c) => c.id === "wfh") ? planner : { ...planner, categories: [...planner.categories, DEFAULT_PLANNER.categories.find((c) => c.id === "wfh")!] };
+  // Someone's own "Volunteer" will do, but only the built-in "Work from home" changes how days count.
+  const has = (b: CalendarCategory) => planner.categories.some((c) => c.id === b.id || (b.id !== "wfh" && c.name.trim().toLowerCase() === b.name.toLowerCase()));
+  const missing = DEFAULT_PLANNER.categories.filter((c) => BUILT_IN_CATEGORIES.includes(c.id) && !has(c));
+  return missing.length ? { ...planner, categories: [...planner.categories, ...missing] } : planner;
 }
 
 export const DEFAULT_PLAN: TripPlan = { kind: "away", include: true, leaveAfterWork: false, backBeforeWork: false, days: {}, points: [] };
