@@ -146,6 +146,7 @@ export function validatePlanner(b: Body, existing: Planner): Planner {
   if (b.extraHolidays !== undefined) next.extraHolidays = list(b.extraHolidays, "extraHolidays").map((h) => ({ date: date(h, "date"), name: str(h, "name", false) || "Day off" }));
   if (b.pto !== undefined) next.pto = byYear(b.pto, "pto", (y) => ({ days: num(y, "days", 366), perMonth: num(y, "perMonth", 31), reserve: num(y, "reserve", 366) }));
   if (b.earnedPto !== undefined) next.earnedPto = byYear(b.earnedPto, "earnedPto", (y) => ({ use: y.use === true, days: num(y, "days", 366), perMonth: num(y, "perMonth", 31) }));
+  if (b.carriedPto !== undefined) next.carriedPto = byYear(b.carriedPto, "carriedPto", (y) => ({ days: num(y, "days", 366), expires: date(y, "expires") }));
   if (b.sick !== undefined) next.sick = byYear(b.sick, "sick", (y) => ({ days: num(y, "days", 366), perMonth: num(y, "perMonth", 31) }));
   if (b.daysOff !== undefined) {
     const entries = typeof b.daysOff === "object" && b.daysOff !== null ? Object.entries(b.daysOff) : undefined;

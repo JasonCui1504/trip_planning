@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Planner, Trip } from "../../shared/types.ts";
-import { addDays, bestStays, daysThere, eachDay, planOf, planVisits, ptoFor, sickOn, spareBy, stayToTrip, type HomeSearch, type HomeWindow, type PtoLedger, type WorkCalendar } from "../../shared/planner.ts";
+import { addDays, bestStays, daysThere, eachDay, planOf, planVisits, ptoFor, ptoToPlan, sickOn, spareBy, stayToTrip, type HomeSearch, type HomeWindow, type PtoLedger, type WorkCalendar } from "../../shared/planner.ts";
 import { longDate, today } from "../format.ts";
 import { plural, type PlannerActions } from "./Planner.tsx";
 import { blockedBy } from "./PlannerTrips.tsx";
@@ -16,7 +16,7 @@ export function HomeFinder({ year, trips, planner, ledger, cal, actions }: { yea
   const [maxDays, setMaxDays] = useState(14);
   const [visits, setVisits] = useState(4);
   const [gapWeeks, setGapWeeks] = useState(4);
-  const spare = ledger.left === undefined ? undefined : Math.max(0, Math.floor(ledger.left));
+  const spare = ptoToPlan(ledger, earliest);
   const [ptoInput, setPto] = useState<number | null>(null);
   const pto = ptoInput ?? Math.min(spare ?? 3, 30);
   const [onePto, setOnePto] = useState(3);
