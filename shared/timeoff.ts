@@ -1,8 +1,8 @@
 // Time off as breaks: how long each run of days off is, and where a PTO day
 // buys the longest one. Pure functions, no I/O.
 
-import type { Trip } from "./types.ts";
-import { addDays, eachDay, isWorkday, planOf, sickOn, tripDays, type TripDay, type WorkCalendar } from "./planner.ts";
+import type { Planner, Trip } from "./types.ts";
+import { addDays, eachDay, isWorkday, planOf, sickOn, tripDays, workCalendar, type TripDay, type WorkCalendar } from "./planner.ts";
 
 /** What counts as time off: no work at all, or also days you'd work from home. */
 export type OffMode = "off" | "away";
@@ -142,4 +142,41 @@ export function bestYear(search: BreakSearch & { pto: number; minDays: number; g
   const out: BreakOption[] = [];
   for (let b: Best | undefined = table[0][0]; b?.pick; b = b.next) out.push(b.pick);
   return out;
+}
+
+export interface WorkLeft {
+  /** Days in the office. */
+  inPerson: number;
+  /** Every day worked: in the office, from home, or remotely on a trip. */
+  total: number;
+  /** The last day counted. */
+  until: string;
+  /** Whether that's a quitting date rather than the end of the year. */
+  quitting: boolean;
+}
+
+/**
+ * Days still to work from `from` (included) to the next quitting date, or to
+ * the end of `year` without one. Leaves out weekends, holidays, PTO and sick
+ * days; a half day off leaves half a day.
+ */
+export function workLeft(planner: Planner, trips: Trip[], from: string, year: number): WorkLeft {
+  const quit = planner.entries.filter((e) => e.categoryId === "quitting" && e.start >= from).map((e) => e.start).sort()[0];
+  const until = quit ?? `${year}-12-31`;
+  const years: number[] = [];
+  for (let y = Number(from.slice(0, 4)); y <= Number(until.slice(0, 4)); y++) years.push(y);
+  const cal = workCalendar(planner, years);
+  const onTrip = tripDates(trips, cal);
+  let inPerson = 0;
+  let total = 0;
+  for (const date of eachDay(from, until)) {
+    if (!isWorkday(cal, date)) continue;
+    const trip = onTrip.get(date)?.map((t) => t.day);
+    const mark = cal.marks[date];
+    const worked = trip ? Math.min(...trip.map((d) => 1 - d.pto - sickOn(cal, date))) : mark === "pto" ? 0 : mark === "half" ? 0.5 : 1 - sickOn(cal, date);
+    total += worked;
+    // On a trip you're only at work on the day you leave afterwards or are back in time for.
+    if (cal.type(date) === "office" && (trip?.every((d) => d.state === "travel") ?? true)) inPerson += worked;
+  }
+  return { inPerson, total, until, quitting: quit !== undefined };
 }
