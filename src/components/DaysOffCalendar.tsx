@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { CalendarEntry, DayMark, NoteList, Planner, Trip, TripDay } from "../../shared/types.ts";
-import { addDays, calendarMarks, carriedPto, DEFAULT_EARNED, defaultUse, eachDay, earnedPto, entryDays, entryUses, firstQuit, isWorkday, ptoAvailable, ptoFor, ptoLedger, ptoToPlan, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
+import { addDays, calendarMarks, carriedPto, DEFAULT_EARNED, defaultUse, eachDay, earnedPto, entryDays, entryUses, firstQuit, isWorkday, planOf, ptoAvailable, ptoFor, ptoLedger, ptoToPlan, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, tripDates, workLeft, type Break, type BreakOption, type OffMode } from "../../shared/timeoff.ts";
 import { STATE_LABEL } from "../../shared/yearView.ts";
 import { dateRange, longDate, shortDate, today } from "../format.ts";
@@ -42,6 +42,11 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
   const [entry, setEntry] = useState<CalendarEntry | null>(null);
   const [categories, setCategories] = useState(false);
   const calendar = useRef<HTMLElement>(null);
+  // Phones are for viewing: one month at a time, or the whole year to pick a month from.
+  const [month, setMonth] = useState(() => (today().startsWith(`${year}-`) ? Number(today().slice(5, 7)) - 1 : 0));
+  const [wholeYear, setWholeYear] = useState(false);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const turn = (by: number) => setMonth((m) => Math.min(11, Math.max(0, m + by)));
   const [mode, setMode] = useState<OffMode>("off");
   const [range, setRange] = useState({ from: "", to: "" });
   const [message, setMessage] = useState("");
@@ -223,13 +228,35 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
           )}
         </div>
 
-        <div className="year-calendar">
+        <div className="month-nav">
+          <button className="icon-btn" aria-label="Previous month" disabled={month === 0 || wholeYear} onClick={() => turn(-1)}>
+            <Icon name="left" />
+          </button>
+          <strong aria-live="polite">{wholeYear ? year : `${monthName(year, month)} ${year}`}</strong>
+          <button className="icon-btn" aria-label="Next month" disabled={month === 11 || wholeYear} onClick={() => turn(1)}>
+            <Icon name="right" />
+          </button>
+          <button className="chip" aria-pressed={wholeYear} onClick={() => setWholeYear(!wholeYear)}>
+            {wholeYear ? "Month" : "Year"}
+          </button>
+        </div>
+        <div
+          className={`year-calendar ${wholeYear ? "phone-year" : "phone-month"}`}
+          onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+          onTouchEnd={(e) => {
+            const from = touch.current;
+            touch.current = null;
+            if (!from || wholeYear) return;
+            const [x, y] = [e.changedTouches[0].clientX - from.x, e.changedTouches[0].clientY - from.y];
+            if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) turn(x < 0 ? 1 : -1);
+          }}
+        >
           {Array.from({ length: 12 }, (_, m) => {
             const first = `${year}-${String(m + 1).padStart(2, "0")}-01`;
             const last = new Date(Date.UTC(year, m + 1, 0)).toISOString().slice(0, 10);
             return (
-              <div key={m} className="cal-month">
-                <h3>{new Date(`${first}T00:00:00Z`).toLocaleDateString(undefined, { month: "long", timeZone: "UTC" })}</h3>
+              <div key={m} className={`cal-month ${m === month ? "current" : ""}`} onClick={wholeYear ? () => (setMonth(m), setWholeYear(false)) : undefined}>
+                <h3>{monthName(year, m)}</h3>
                 <div className="cal-days">
                   {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
                     <span key={`h${i}`} className="cal-weekday" aria-hidden="true">
@@ -251,7 +278,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
                       className: ["cal-day", state ? `day-${state}` : `cal-${type}`, colors.length > 0 && "cal-filled", holiday && "cal-holiday", date === now && "cal-today"].filter(Boolean).join(" "),
                       title: label,
                     };
-return category || canMark(date, brush) ? (
+                    return category || canMark(date, brush) ? (
                       <button key={date} {...props} aria-label={label} onClick={() => click(date)}>
                         {i + 1}
                       </button>
@@ -267,10 +294,14 @@ return category || canMark(date, brush) ? (
           })}
         </div>
 
+        <MonthList month={`${year}-${String(month + 1).padStart(2, "0")}`} hidden={wholeYear} planner={planner} trips={trips} cal={cal} />
+
         {breaks.length > 0 && (
           <>
-            <h3 className="breaks-title">Your breaks</h3>
-            <BreakTable breaks={breaks} />
+            <div className="your-breaks">
+              <h3 className="breaks-title">Your breaks</h3>
+              <BreakTable breaks={breaks} />
+            </div>
           </>
         )}
         {entry && <EntryModal entry={entry} planner={planner} actions={actions} onClose={() => setEntry(null)} />}
@@ -321,6 +352,39 @@ return category || canMark(date, brush) ? (
         }}
       />
     </>
+  );
+}
+
+const monthName = (year: number, month: number) => new Date(Date.UTC(year, month, 1)).toLocaleDateString(undefined, { month: "long", timeZone: "UTC" });
+
+/** What's in a month, by name: a phone can't hover over a day to see. */
+function MonthList({ month, hidden, planner, trips, cal }: { month: string; hidden: boolean; planner: Planner; trips: Trip[]; cal: ReturnType<typeof workCalendar> }) {
+  const inMonth = (start: string, end: string) => start.slice(0, 7) <= month && end.slice(0, 7) >= month;
+  const named = new Set(planner.entries.map((e) => e.name));
+  // Days marked by hand; an entry's own days are listed with it.
+  const marked = Object.keys(MARK_LABEL).flatMap((m) => {
+    const mark = m as DayMark;
+    const days = Object.keys(cal.marks).filter((d) => d.startsWith(month) && cal.marks[d] === mark && isWorkday(cal, d) && !planner.entries.some((e) => entryUses(e) === mark && entryDays(e).includes(d))).sort();
+    return days.length ? [{ key: mark, start: days[0], dates: days.map(shortDate).join(", "), name: MARK_LABEL[mark], background: split(STATE_COLORS[mark]) }] : [];
+  });
+  const rows = [
+    ...planner.entries.filter((e) => inMonth(e.start, e.end)).map((e) => ({ key: e.id, start: e.start, dates: datesLabel(e.start, e.end), name: e.name, background: colorOf(planner, e.categoryId) })),
+    ...planner.noteLists.flatMap((l) => l.notes.filter((n) => n.start && inMonth(n.start, n.end ?? n.start)).map((n) => ({ key: n.id, start: n.start!, dates: datesLabel(n.start!, n.end ?? n.start!), name: n.text ? `${l.name}: ${n.text}` : l.name, background: colorOf(planner, l.categoryId) }))),
+    ...trips.filter((t) => planOf(t).include && inMonth(t.startDate, t.endDate)).map((t) => ({ key: t.id, start: t.startDate, dates: datesLabel(t.startDate, t.endDate), name: t.name, background: "var(--day-off)" })),
+    ...[...cal.holidays].filter(([d, name]) => d.startsWith(month) && !named.has(name)).map(([d, name]) => ({ key: d, start: d, dates: longDate(d), name, background: undefined })),
+    ...marked,
+  ].sort((a, b) => a.start.localeCompare(b.start));
+  if (hidden || !rows.length) return null;
+  return (
+    <ul className="month-list" aria-label="In this month">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <i className={r.background ? undefined : "cal-holiday"} style={{ background: r.background }} />
+          <span>{r.name}</span>
+          <span className="muted small">{r.dates}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -410,7 +474,7 @@ function PtoSource({ year, planner, actions, onSettings }: { year: number; plann
 function BreakTable<T extends Break>({ breaks, action }: { breaks: T[]; action?: (b: T) => ReactNode }) {
   return (
     <div className="table-scroll">
-      <table className="stay-table">
+      <table className="stay-table break-table">
         <thead>
           <tr>
             <th>Dates</th>

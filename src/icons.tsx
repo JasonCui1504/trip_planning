@@ -12,6 +12,8 @@ const PATHS = {
   wallet: "M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M16 13.5h.01",
   check: "M4 12l5 5L20 6",
   list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
+  left: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
   plus: "M12 5v14M5 12h14",
   trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
