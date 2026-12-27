@@ -2,11 +2,11 @@ import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react
 import type { CalendarEntry, DayMark, NoteList, Planner, Trip } from "../../shared/types.ts";
 import { addDays, calendarMarks, defaultUse, eachDay, entryDays, entryUses, isWorkday, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, tripDates, type Break, type BreakOption, type OffMode } from "../../shared/timeoff.ts";
+import { STATE_LABEL } from "../../shared/yearView.ts";
 import { dateRange, longDate, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { CategoriesModal, CategoryDot, colorOf, datesLabel, EntryModal } from "./CalendarNotes.tsx";
 import { plural, type PlannerActions } from "./Planner.tsx";
-import { STATE_LABEL } from "./PlannerTrips.tsx";
 
 type Brush = DayMark | "clear";
 const BRUSHES: { key: Brush; label: string }[] = [

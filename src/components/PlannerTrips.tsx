@@ -1,25 +1,15 @@
 import type { DayChoice, Planner, Trip, TripCompanion } from "../../shared/types.ts";
-import { addDays, daysThere, freeExtension, planOf, tripDays, type PtoLedger, type TripDay, type WorkCalendar } from "../../shared/planner.ts";
+import { addDays, daysThere, freeExtension, planOf, tripDays, type PtoLedger, type WorkCalendar } from "../../shared/planner.ts";
+import { bookingStatus, STATE_LABEL } from "../../shared/yearView.ts";
 import { dateRange, longDate, money, shortDate } from "../format.ts";
 import { href } from "../router.ts";
 import { deadlines, plural, type PlannerActions } from "./Planner.tsx";
 
-export const STATE_LABEL: Record<TripDay["state"], string> = { off: "Day off", pto: "PTO", half: "Half PTO", work: "Working remotely", travel: "Working, then travelling", sick: "Sick day", "half-sick": "Half sick day" };
 const NEXT: Record<DayChoice, DayChoice> = { pto: "half", half: "work", work: "pto" };
 
 /** Days other included trips take up. */
 export const blockedBy = (trips: Trip[], except?: Trip) =>
   new Set(trips.filter((t) => t.id !== except?.id && planOf(t).include).flatMap((t) => (planOf(t).leaveAfterWork ? [t.startDate] : []).concat(daysThere(t))));
-
-function booking(trip: Trip): { label: string; tone: string } {
-  const booked = trip.items.filter((i) => i.status === "booked");
-  if (!booked.length) return { label: trip.items.length ? "Not booked" : "Just an idea", tone: "status-idea" };
-  const missing = [
-    !booked.some((i) => i.category === "flights") && trip.items.some((i) => i.category === "flights") && "flights",
-    !booked.some((i) => i.category === "hotels") && trip.items.some((i) => i.category === "hotels") && "stay",
-  ].filter(Boolean);
-  return missing.length ? { label: `${missing.join(" & ")} not booked`, tone: "status-shortlisted" } : { label: `${booked.length} booked`, tone: "status-booked" };
-}
 
 const narrowDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "narrow", timeZone: "UTC" });
 
@@ -55,7 +45,7 @@ export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit, onE
           const row = ledger.rows.find((r) => r.trip.id === trip.id);
           const days = tripDays(trip, cal);
           const cost = days.reduce((s, d) => s + d.pto, 0);
-          const status = booking(trip);
+          const status = bookingStatus(trip);
           const deadline = deadlines(trip)[0];
           const free = freeExtension(trip, cal, blockedBy(trips, trip));
           const couldWork = plan.kind === "away" ? days.filter((d) => d.type === "wfh" && d.state === "pto") : [];

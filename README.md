@@ -88,6 +88,7 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
   - **Sick days** have their own balance and never use PTO. On a trip, a sick day replaces that day's PTO.
   - **Conflicts:** which trip runs short of PTO and which earlier trips used it, overlapping dates, points promised twice, and credits about to expire. Each has a button to try the year without one of the trips.
   - **Most days at home:** the dates that give the most days at home, for one trip or spread over several, given how much PTO you'll spend. Work-from-home days (Monday and Friday unless you change them) are free on trips home, so Thursday evening to Monday is 4 days for no PTO, and 3 PTO days make it 11. **Add** puts the dates in the plan.
+  - **In the tasks app:** tasks.jascui.com has a read-only Planner view of this page, signed in with your login here (`GET /api/planner/year/<year>`).
   - **Export:** creates the trip as a new one on the travel budget. It only happens when you press the button, never changes trips already there, and leaves out PTO, points and credits.
   - **Set up:** **PTO & work days** holds your PTO and sick days (all on January 1, or earned monthly), days to keep in reserve, work-from-home days and paid holidays. Only the six most common US holidays start ticked, so check the list. Cancellation dates go on each trip item, under **Free cancellation until**.
 - **Points:** compares cash with an award for a flight route or hotel stay, for a Chase Sapphire Reserve and an Amex Gold.
@@ -119,6 +120,7 @@ Data you have on your Mac (`data/trips.json`) doesn't move online automatically.
 ```
 shared/timeoff.ts          Breaks on the calendar, and the best use of PTO
 shared/points.ts           Transfer partners and ratios, and whether an award beats cash
+shared/yearView.ts         The Planner's year worked out, for the tasks app
 shared/planner.ts          Planner arithmetic: PTO per trip, the year's balance, best dates to be home
 shared/types.ts            Data model shared by server and client (Trip, TripItem, Offer, search params)
 server/
