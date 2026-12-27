@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { US_HOLIDAYS } from "../shared/planner.ts";
-import type { Category, DayChoice, DayMark, Planner, SearchParamsMap, TripInput, TripPlan } from "../shared/types.ts";
+import { CATEGORY_COLORS, type Category, type CategoryColor, type DayChoice, type DayMark, type Planner, type SearchParamsMap, type TripInput, type TripPlan } from "../shared/types.ts";
 import { isValidDate } from "./dates.ts";
 
 export class ValidationError extends Error {}
@@ -119,6 +119,15 @@ function byYear<T>(value: unknown, key: string, read: (year: Body) => T): Record
   );
 }
 
+/** A first and last day, at most a year apart. */
+const span = (b: Body): { start: string; end: string } => {
+  const start = date(b, "start");
+  const end = date(b, "end", false) || start;
+  ordered(start, end, "start", "end");
+  if (Date.parse(end) - Date.parse(start) >= 366 * 86_400_000) throw new ValidationError(`"end" must be within a year of "start"`);
+  return { start, end };
+};
+
 /** Changes the parts of the planner that are in the request and keeps the rest. */
 export function validatePlanner(b: Body, existing: Planner): Planner {
   const next = { ...existing };
@@ -141,6 +150,21 @@ export function validatePlanner(b: Body, existing: Planner): Planner {
     if (!entries || entries.length > 2000 || entries.some(([day, mark]) => !isValidDate(day) || !DAY_MARKS.includes(mark))) throw new ValidationError(`"daysOff" must map dates to ${DAY_MARKS.join(", ")}`);
     next.daysOff = Object.fromEntries(entries) as Planner["daysOff"];
   }
+  if (b.categories !== undefined) {
+    next.categories = list(b.categories, "categories").map((c) => {
+      if (!Object.keys(CATEGORY_COLORS).includes(c.color as string)) throw new ValidationError(`"color" must be one of ${Object.keys(CATEGORY_COLORS).join(", ")}`);
+      return { id: id(c), name: str(c, "name"), color: c.color as CategoryColor };
+    });
+    if (!next.categories.length) throw new ValidationError("Keep at least one category");
+  }
+  if (b.entries !== undefined) next.entries = list(b.entries, "entries").map((e) => ({ id: id(e), categoryId: str(e, "categoryId"), name: str(e, "name"), ...span(e), dayOff: e.dayOff === true }));
+  if (b.noteLists !== undefined)
+    next.noteLists = list(b.noteLists, "noteLists").map((l) => ({
+      id: id(l),
+      name: str(l, "name"),
+      categoryId: str(l, "categoryId"),
+      notes: list(l.notes ?? [], "notes").map((n) => ({ id: id(n), text: str(n, "text", false), ...(n.start ? span(n) : {}) })),
+    }));
   if (b.programs !== undefined) next.programs = list(b.programs, "programs").map((p) => ({ id: id(p), name: str(p, "name"), balance: num(p, "balance", 100_000_000) }));
   if (b.credits !== undefined) {
     next.credits = list(b.credits, "credits").map((c) => ({

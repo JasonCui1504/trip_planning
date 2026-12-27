@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
+import { calendarMarks, DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, type BreakSearch } from "../shared/timeoff.ts";
 import type { Planner, Trip } from "../shared/types.ts";
 import { withCompanions } from "../server/sharing.ts";
@@ -101,4 +101,33 @@ it("checks marked days before saving them", () => {
   const save = (b: object) => validatePlanner(b as Record<string, unknown>, DEFAULT_PLANNER);
   expect(save({ daysOff: { "2027-03-02": "half-sick" }, sick: { 2027: { days: 8, perMonth: 0.5 } } })).toMatchObject({ daysOff: { "2027-03-02": "half-sick" }, sick: { 2027: { days: 8, perMonth: 0.5 } } });
   for (const bad of [{ daysOff: { "2027-02-30": "pto" } }, { daysOff: { "2027-03-02": "holiday" } }, { daysOff: null }, { sick: { soon: { days: 1 } } }, { sick: { 2027: { days: -1 } } }]) expect(() => save(bad)).toThrow();
+});
+
+describe("calendar entries and notes", () => {
+  const entry = { id: "e", categoryId: "holiday", name: "Lunar New Year", start: "2027-02-08", end: "2027-02-09", dayOff: true };
+  const noteLists = [{ id: "l", name: "Surgery", categoryId: "medical", notes: [{ id: "a", text: "Quiet at work", start: "2027-03-01", end: "2027-03-03" }, { id: "b", text: "Ask about recovery" }] }];
+
+  it("needs no PTO for an entry you have off, and leaves other days alone", () => {
+    const week = trip("2027-02-08", "2027-02-12");
+    expect(ptoCost(tripDays(week, make({ entries: [entry] }).cal))).toBe(3);
+    expect(ptoCost(tripDays(week, make({ entries: [{ ...entry, dayOff: false }], noteLists }).cal))).toBe(5);
+  });
+
+  it("puts entries and dated notes on the calendar", () => {
+    const marks = calendarMarks(make({ entries: [entry], noteLists }).planner);
+    expect([...marks.keys()].sort()).toEqual(["2027-02-08", "2027-02-09", "2027-03-01", "2027-03-02", "2027-03-03"]);
+    expect(marks.get("2027-03-02")).toEqual([{ id: "a", categoryId: "medical", label: "Surgery: Quiet at work" }]);
+  });
+
+  it("keeps them private on shared trips", () => {
+    const planner = make({ entries: [entry], noteLists }).planner;
+    const seen = withCompanions([trip("2027-02-08", "2027-03-05", { sharedWith: ["sam"] })], "sam", new Map([["owner", "Alex"], ["sam", "Sam"]]), new Map([["owner", planner]]));
+    expect(JSON.stringify(seen)).not.toMatch(/Lunar|Surgery|Quiet|medical/);
+  });
+
+  it("checks them before saving", () => {
+    const save = (b: object) => validatePlanner(b as Record<string, unknown>, DEFAULT_PLANNER);
+    expect(save({ entries: [entry], noteLists })).toMatchObject({ entries: [entry], noteLists, categories: DEFAULT_PLANNER.categories });
+    for (const bad of [{ entries: [{ ...entry, end: "2027-02-01" }] }, { entries: [{ ...entry, end: "2029-02-01" }] }, { entries: [{ ...entry, name: "" }] }, { categories: [] }, { categories: [{ name: "X", color: "url(x)" }] }, { noteLists: [{ name: "", categoryId: "medical" }] }]) expect(() => save(bad)).toThrow();
+  });
 });

@@ -396,6 +396,44 @@ export interface CardCredit {
 /** A workday taken off on the Planner's calendar. */
 export type DayMark = "pto" | "half" | "sick" | "half-sick";
 
+/** What a calendar category can be coloured, apart from the colors PTO, sick days and trips use. */
+export const CATEGORY_COLORS = { cyan: "#4cc3d9", red: "#e5604d", pink: "#ec7fb4", lime: "#b5d64c", white: "#f4f6f4", grey: "#8b9690" } as const;
+export type CategoryColor = keyof typeof CATEGORY_COLORS;
+
+export interface CalendarCategory {
+  id: string;
+  name: string;
+  color: CategoryColor;
+}
+
+/** Something marked on the calendar that isn't a trip: a holiday, a quitting date. */
+export interface CalendarEntry {
+  id: string;
+  categoryId: string;
+  name: string;
+  /** Both included; the same date for one day. */
+  start: string;
+  end: string;
+  /** Not a working day, and no PTO needed. */
+  dayOff: boolean;
+}
+
+export interface PlannerNote {
+  id: string;
+  text: string;
+  /** Set together, or not at all. */
+  start?: string;
+  end?: string;
+}
+
+/** A plan that's only typed notes. It's no trip: it uses no PTO and can't be shared. */
+export interface NoteList {
+  id: string;
+  name: string;
+  categoryId: string;
+  notes: PlannerNote[];
+}
+
 /** Everything the Planner page needs besides the trips themselves. */
 export interface Planner {
   /** Where "going home" is, and where you leave from. */
@@ -412,6 +450,10 @@ export interface Planner {
   sick: Record<string, { days: number; perMonth: number }>;
   /** Days marked on the calendar, by date. A trip's own PTO isn't here, only days outside trips and sick days. */
   daysOff: Record<string, DayMark>;
+  /** Kinds of calendar entries and notes, and what's in them. Never shown to anyone else. */
+  categories: CalendarCategory[];
+  entries: CalendarEntry[];
+  noteLists: NoteList[];
   programs: PointsProgram[];
   credits: CardCredit[];
 }

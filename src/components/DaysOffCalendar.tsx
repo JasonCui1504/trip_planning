@@ -1,8 +1,10 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import type { DayMark, Planner, Trip } from "../../shared/types.ts";
-import { addDays, eachDay, isWorkday, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { CalendarEntry, DayMark, NoteList, Planner, Trip } from "../../shared/types.ts";
+import { addDays, calendarMarks, eachDay, isWorkday, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, tripDates, type Break, type BreakOption, type OffMode } from "../../shared/timeoff.ts";
 import { dateRange, longDate, shortDate, today } from "../format.ts";
+import { Icon } from "../icons.tsx";
+import { CategoriesModal, CategoryDot, colorOf, datesLabel, EntryModal } from "./CalendarNotes.tsx";
 import { plural, type PlannerActions } from "./Planner.tsx";
 import { STATE_LABEL } from "./PlannerTrips.tsx";
 
@@ -20,9 +22,14 @@ const isSick = (brush: Brush) => brush === "sick" || brush === "half-sick";
 const perPto = (b: Break) => `${(b.days / b.pto).toFixed(1)} days`;
 
 /** The year's days off, to try out and then save. Until saved, nothing outside this section changes. */
-export function DaysOffCalendar({ year, trips, planner, actions, onSettings }: { year: number; trips: Trip[]; planner: Planner; actions: PlannerActions; onSettings: () => void }) {
+export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onNotes }: { year: number; trips: Trip[]; planner: Planner; actions: PlannerActions; onSettings: () => void; onNotes: (list: NoteList | "new") => void }) {
   const [draft, setDraft] = useState<Planner["daysOff"] | null>(null);
   const [brush, setBrush] = useState<Brush>("pto");
+  // A category picked to add entries with, instead of a kind of day off.
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [entry, setEntry] = useState<CalendarEntry | null>(null);
+  const [categories, setCategories] = useState(false);
+  const calendar = useRef<HTMLElement>(null);
   const [mode, setMode] = useState<OffMode>("off");
   const [range, setRange] = useState({ from: "", to: "" });
   const [message, setMessage] = useState("");
@@ -34,6 +41,11 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings }: {
     const cal = workCalendar(trying, [year]);
     return { cal, onTrip: tripDates(trips, cal), ledger: ptoLedger(trips, trying, cal, year), sick: sickLedger(trying, cal, year), breaks: breaksIn(year, trips, cal, mode) };
   }, [planner, marks, trips, year, mode]);
+
+  const category = planner.categories.find((c) => c.id === categoryId);
+  const entries = planner.entries.filter((e) => e.start <= `${year}-12-31` && e.end >= `${year}-01-01`).sort((a, b) => a.start.localeCompare(b.start));
+  const extras = useMemo(() => calendarMarks(planner), [planner]);
+  const addEntry = (start: string, end: string) => category && setEntry({ id: crypto.randomUUID(), categoryId: category.id, name: "", start, end, dayOff: category.id === "holiday" });
 
   /** Trips set their own PTO, so only sick days can go on top of one. */
   const canMark = (date: string, with_: Brush) => isWorkday(cal, date) && (!onTrip.has(date) || isSick(with_) || marks[date] !== undefined);
@@ -47,11 +59,16 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings }: {
   };
   const click = (date: string) => {
     setMessage("");
+    if (category) {
+      const existing = planner.entries.find((e) => e.categoryId === category.id && e.start <= date && e.end >= date);
+      return existing ? setEntry(existing) : addEntry(date, date);
+    }
     const clear = marks[date] === brush || (onTrip.has(date) && !isSick(brush));
     paint([date], clear ? "clear" : brush);
   };
   const block = (e: FormEvent) => {
     e.preventDefault();
+    if (category) return addEntry(range.from, range.to);
     const dates = eachDay(range.from, range.to).filter((d) => canMark(d, brush) && (brush !== "clear" || marks[d]) && (isSick(brush) || brush === "clear" || !onTrip.has(d)));
     paint(dates, brush);
     setMessage(brush === "clear" ? `Cleared ${plural(dates.length, "day")}.` : `Marked ${plural(dates.length, "workday")} as ${{ pto: "PTO", half: "half PTO", sick: "sick", "half-sick": "half sick" }[brush]}.`);
@@ -84,12 +101,41 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings }: {
       </span>
     </div>
   );
+  /** A note's dates, what they'd take, and a button to try them as sick days. */
+  const noteDates = (start: string, end: string) => {
+    const dates = eachDay(start, end);
+    const inYear = dates.every((d) => d.startsWith(`${year}-`));
+    const work = dates.filter((d) => isWorkday(cal, d));
+    const clashes = [...new Set(dates.flatMap((d) => (onTrip.get(d) ?? []).map((t) => t.trip.name)))];
+    const marked = work.length > 0 && work.every((d) => marks[d] === "sick");
+    return (
+      <div className="note-dates small muted">
+        <span>
+          {datesLabel(start, end)}
+          {inYear && `, ${plural(work.length, "workday")}`}
+          {clashes.length > 0 && <span className="error">, overlaps {clashes.join(", ")}</span>}
+        </span>
+        {inYear && work.length > 0 && (
+          <button
+            className="link-btn"
+            onClick={() => {
+              paint(work, marked ? "clear" : "sick");
+              setMessage(marked ? `Cleared ${plural(work.length, "sick day")}.` : `Marked ${plural(work.length, "workday")} as sick.`);
+              calendar.current?.scrollIntoView({ behavior: "smooth" });
+            }}
+          >
+            {marked ? "Clear these sick days" : "Try as sick days"}
+          </button>
+        )}
+      </div>
+    );
+  };
   const longest = breaks.reduce<Break | undefined>((best, b) => (!best || b.days > best.days ? b : best), undefined);
   const now = today();
 
   return (
     <>
-      <section className="card days-off" aria-label="Days off calendar">
+      <section ref={calendar} className="card days-off" aria-label="Days off calendar">
         <div className="calendar-head">
           <h2>Days off in {year}</h2>
           <ul className="calendar-legend small muted">
@@ -99,23 +145,36 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings }: {
             <li><i className="day-work" /> Trip, working</li>
             <li><i className="cal-holiday" /> Paid holiday</li>
             <li><i className="cal-wfh" /> Work-from-home day</li>
+            {planner.categories.map((c) => (
+              <li key={c.id}><i className="legend-bar" style={{ background: colorOf(planner, c.id) }} /> {c.name}</li>
+            ))}
           </ul>
         </div>
-        <p className="muted small">Pick a kind of day, then click workdays to add or remove it. A trip's own PTO is set under Trips.</p>
+        <p className="muted small">Pick a kind of day, then click workdays to add or remove it. A trip's own PTO is set under Trips. Pick a category such as Holiday to add one on any day, or click one that's there to edit it.</p>
 
         <div className="days-off-tools">
           <div className="chips" role="group" aria-label="Kind of day">
             {BRUSHES.map((b) => (
-              <button key={b.key} className={`chip ${b.key === brush ? "active" : ""}`} aria-pressed={b.key === brush} onClick={() => setBrush(b.key)}>
+              <button key={b.key} className={`chip ${!category && b.key === brush ? "active" : ""}`} aria-pressed={!category && b.key === brush} onClick={() => (setBrush(b.key), setCategoryId(null))}>
                 {b.key !== "clear" && <i className={`brush-dot day-${b.key}`} />} {b.label}
               </button>
             ))}
+          </div>
+          <div className="chips" role="group" aria-label="Category to add">
+            {planner.categories.map((c) => (
+              <button key={c.id} className={`chip ${c.id === categoryId ? "active" : ""}`} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
+                <CategoryDot color={colorOf(planner, c.id)} /> {c.name}
+              </button>
+            ))}
+            <button className="link-btn small" onClick={() => setCategories(true)}>
+              Edit categories
+            </button>
           </div>
           <form className="inline-add block-range" onSubmit={block}>
             <input type="date" aria-label="First day" value={range.from} onChange={(e) => setRange({ from: e.target.value, to: range.to < e.target.value ? e.target.value : range.to })} required />
             <span className="muted small">to</span>
             <input type="date" aria-label="Last day" value={range.to} min={range.from} max={range.from ? addDays(range.from, 366) : undefined} onChange={(e) => setRange({ ...range, to: e.target.value })} required />
-            <button className="btn btn-secondary btn-sm">{brush === "clear" ? "Clear these dates" : "Block out"}</button>
+            <button className="btn btn-secondary btn-sm">{category ? "Add these dates" : brush === "clear" ? "Clear these dates" : "Block out"}</button>
           </form>
         </div>
 
@@ -163,20 +222,30 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings }: {
                     const type = cal.type(date);
                     const holiday = cal.holidays.get(date);
                     const mark = isWorkday(cal, date) && !on.length ? marks[date] : undefined;
-                    const what = [holiday, mark && MARK_LABEL[mark], ...on.map(({ trip, day }) => `${trip.name} (${STATE_LABEL[day.state]})`), !on.length && !mark && type === "wfh" && "Work-from-home day"].filter(Boolean).join(", ");
+                    const extra = extras.get(date) ?? [];
+                    const what = [holiday, mark && MARK_LABEL[mark], ...on.map(({ trip, day }) => `${trip.name} (${STATE_LABEL[day.state]})`), !on.length && !mark && type === "wfh" && "Work-from-home day", ...extra.map((x) => x.label !== holiday && x.label)].filter(Boolean).join(", ");
                     const label = `${longDate(date)}${what ? `: ${what}` : ""}`;
                     const props = {
                       style: i === 0 ? { gridColumnStart: weekday(date) + 1 } : undefined,
                       className: ["cal-day", on.length ? `day-${on[0].day.state}` : mark ? `day-${mark}` : `cal-${type}`, holiday && "cal-holiday", date === now && "cal-today"].filter(Boolean).join(" "),
                       title: label,
                     };
-                    return canMark(date, brush) ? (
+                    const bars = extra.length > 0 && (
+                      <span className="cal-bars" aria-hidden="true">
+                        {[...new Set(extra.map((x) => colorOf(planner, x.categoryId)))].map((color) => (
+                          <i key={color} style={{ background: color }} />
+                        ))}
+                      </span>
+                    );
+                    return category || canMark(date, brush) ? (
                       <button key={date} {...props} aria-label={label} onClick={() => click(date)}>
                         {i + 1}
+                        {bars}
                       </button>
                     ) : (
                       <span key={date} {...props}>
                         {i + 1}
+                        {bars}
                       </span>
                     );
                   })}
@@ -186,12 +255,63 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings }: {
           })}
         </div>
 
+        {entries.length > 0 && (
+          <div>
+            <h3 className="breaks-title">On the calendar</h3>
+            <ul className="entry-list">
+              {entries.map((e) => (
+                <li key={e.id}>
+                  <CategoryDot color={colorOf(planner, e.categoryId)} />
+                  <button className="link-btn" onClick={() => setEntry(e)}>
+                    {e.name}
+                  </button>
+                  <span className="muted small">
+                    {datesLabel(e.start, e.end)}
+                    {e.dayOff && ", no work"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {breaks.length > 0 && (
           <>
             <h3 className="breaks-title">Your breaks</h3>
             <BreakTable breaks={breaks} />
           </>
         )}
+        {entry && <EntryModal entry={entry} planner={planner} actions={actions} onClose={() => setEntry(null)} />}
+        {categories && <CategoriesModal planner={planner} actions={actions} onClose={() => setCategories(false)} />}
+      </section>
+
+      <section className="card note-lists" aria-label="Notes">
+        <div className="calendar-head">
+          <h2>Notes</h2>
+          <button className="btn btn-secondary btn-sm" onClick={() => onNotes("new")}>
+            <Icon name="plus" size={13} /> Add notes
+          </button>
+        </div>
+        <p className="muted small">For plans that aren't trips, such as dates that could work for a surgery. Only you can see these.</p>
+        {planner.noteLists.map((list) => (
+          <article key={list.id} className="note-list">
+            <div className="note-list-head">
+              <CategoryDot color={colorOf(planner, list.categoryId)} />
+              <h3>{list.name}</h3>
+              <button className="btn btn-ghost btn-sm" aria-label={`Edit ${list.name}`} onClick={() => onNotes(list)}>
+                Edit
+              </button>
+            </div>
+            <ul>
+              {list.notes.map((n) => (
+                <li key={n.id}>
+                  {n.text && <p className="note-text">{n.text}</p>}
+                  {n.start && noteDates(n.start, n.end ?? n.start)}
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
       </section>
 
       <BestUse

@@ -37,7 +37,7 @@ export function PlannerSettings({ year, planner, actions, onClose }: { year: num
   };
 
   /** The day this holiday is taken in the year being planned. */
-  const dayOff = (key: string) => [...holidayMap({ ...form, holidays: [key], extraHolidays: [] }, [year]).keys()].filter((d) => d.startsWith(`${year}-`)).map(shortDate).join(", ");
+  const dayOff = (key: string) => [...holidayMap({ ...form, holidays: [key], extraHolidays: [], entries: [] }, [year]).keys()].filter((d) => d.startsWith(`${year}-`)).map(shortDate).join(", ");
 
   return (
     <Modal title={`PTO & work days, ${year}`} onClose={onClose}>
