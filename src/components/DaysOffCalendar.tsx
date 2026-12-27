@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { CalendarEntry, DayMark, NoteList, Planner, Trip } from "../../shared/types.ts";
+import type { CalendarEntry, DayMark, NoteList, Planner, Trip, TripDay } from "../../shared/types.ts";
 import { addDays, calendarMarks, defaultUse, eachDay, entryDays, entryUses, isWorkday, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, tripDates, type Break, type BreakOption, type OffMode } from "../../shared/timeoff.ts";
 import { dateRange, longDate, shortDate, today } from "../format.ts";
@@ -17,6 +17,18 @@ const BRUSHES: { key: Brush; label: string }[] = [
   { key: "clear", label: "Clear" },
 ];
 const MARK_LABEL: Record<DayMark, string> = { pto: "PTO", half: "Half PTO", sick: "Sick day", "half-sick": "Half sick day" };
+/** What each kind of day is colored, to share a day with categories. Matches the .day-* styles. */
+const STATE_COLORS: Record<TripDay["state"], string[]> = {
+  off: ["var(--day-off)"],
+  pto: ["var(--day-pto)"],
+  half: ["var(--day-pto)", "var(--day-work)"],
+  work: ["var(--day-work)"],
+  travel: [],
+  sick: ["var(--day-sick)"],
+  "half-sick": ["var(--surface-2)", "var(--day-sick)"],
+};
+/** Equal diagonal stripes, one per color. */
+const split = (colors: string[]) => `linear-gradient(135deg, ${colors.map((c, i) => `${c} ${(i / colors.length) * 100}% ${((i + 1) / colors.length) * 100}%`).join(", ")})`;
 const isSick = (brush: Brush) => brush === "sick" || brush === "half-sick";
 
 const perPto = (b: Break) => `${(b.days / b.pto).toFixed(1)} days`;
@@ -157,7 +169,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
             <li><i className="cal-wfh" /> Work-from-home day</li>
             <li><i className="cal-weekend" /> Weekend</li>
             {planner.categories.map((c) => (
-              <li key={c.id}><i className="legend-bar" style={{ background: colorOf(planner, c.id) }} /> {c.name}</li>
+              <li key={c.id}><i style={{ background: colorOf(planner, c.id) }} /> {c.name}</li>
             ))}
           </ul>
         </div>
@@ -236,27 +248,20 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
                     const extra = extras.get(date) ?? [];
                     const what = [holiday, mark && MARK_LABEL[mark], ...on.map(({ trip, day }) => `${trip.name} (${STATE_LABEL[day.state]})`), !on.length && !mark && type === "wfh" && "Work-from-home day", ...extra.map((x) => x.label !== holiday && x.label)].filter(Boolean).join(", ");
                     const label = `${longDate(date)}${what ? `: ${what}` : ""}`;
+                    const state = on.length ? on[0].day.state : mark;
+                    const colors = [...new Set(extra.map((x) => colorOf(planner, x.categoryId)))];
                     const props = {
-                      style: i === 0 ? { gridColumnStart: weekday(date) + 1 } : undefined,
-                      className: ["cal-day", on.length ? `day-${on[0].day.state}` : mark ? `day-${mark}` : `cal-${type}`, holiday && "cal-holiday", date === now && "cal-today"].filter(Boolean).join(" "),
+                      style: { ...(i === 0 && { gridColumnStart: weekday(date) + 1 }), ...(colors.length > 0 && { background: split([...(state ? STATE_COLORS[state] : []), ...colors]) }) },
+                      className: ["cal-day", state ? `day-${state}` : `cal-${type}`, colors.length > 0 && "cal-filled", holiday && "cal-holiday", date === now && "cal-today"].filter(Boolean).join(" "),
                       title: label,
                     };
-                    const bars = extra.length > 0 && (
-                      <span className="cal-bars" aria-hidden="true">
-                        {[...new Set(extra.map((x) => colorOf(planner, x.categoryId)))].map((color) => (
-                          <i key={color} style={{ background: color }} />
-                        ))}
-                      </span>
-                    );
-                    return category || canMark(date, brush) ? (
+return category || canMark(date, brush) ? (
                       <button key={date} {...props} aria-label={label} onClick={() => click(date)}>
                         {i + 1}
-                        {bars}
                       </button>
                     ) : (
                       <span key={date} {...props}>
                         {i + 1}
-                        {bars}
                       </span>
                     );
                   })}
