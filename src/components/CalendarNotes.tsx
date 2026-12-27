@@ -124,12 +124,12 @@ export function CategoriesModal({ planner, actions, onClose }: { planner: Planne
       >
         {list.map((c) => (
           <div key={c.id} className="category-row">
-            <CategoryDot color={CATEGORY_COLORS[c.color]} />
+            {c.id === "wfh" ? <i className="brush-dot cal-wfh" /> : <CategoryDot color={CATEGORY_COLORS[c.color]} />}
             <input aria-label="Category name" value={c.name} placeholder="Name" onChange={(e) => change(c.id, { name: e.target.value })} required />
-            <select aria-label={`Color for ${c.name || "new category"}`} value={c.color} onChange={(e) => change(c.id, { color: e.target.value as CategoryColor })}>
+            <select aria-label={`Color for ${c.name || "new category"}`} value={c.color} disabled={c.id === "wfh"} onChange={(e) => change(c.id, { color: e.target.value as CategoryColor })}>
               {colors.map((color) => (
                 <option key={color} value={color}>
-                  {color[0].toUpperCase() + color.slice(1)}
+                  {c.id === "wfh" ? "Outline" : color[0].toUpperCase() + color.slice(1)}
                 </option>
               ))}
             </select>

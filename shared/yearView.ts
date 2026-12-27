@@ -74,7 +74,7 @@ export function yearView(planner: Planner, trips: Trip[], year: number, today: s
       wfh && "Work-from-home day",
       ...extra.map((x) => x.label !== holiday && x.label),
     ];
-    return [{ date, state, holiday, wfh: wfh || undefined, label: words.filter(Boolean).join(", "), bars: [...new Set(extra.map((x) => color(x.categoryId)))] }];
+    return [{ date, state, holiday, wfh: wfh || undefined, label: words.filter(Boolean).join(", "), bars: [...new Set(extra.filter((x) => x.categoryId !== "wfh").map((x) => color(x.categoryId)))] }];
   });
 
   return {
