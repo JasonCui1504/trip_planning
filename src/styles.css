@@ -748,8 +748,17 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
   .calendar-key > .link-btn { align-self: flex-end; }
 }
 
+/* ---------- The menu on a phone: Planner, Trips, Prices ---------- */
+@media (max-width: 640px) {
+  .topbar { gap: 0.7rem; }
+  .topnav { margin-left: 0.3rem; gap: 0.9rem; }
+  .topnav .wide-only { display: none; }
+  .nav-planner { order: -2; }
+  .nav-trips { order: -1; }
+}
+
 /* ---------- Planner on a phone: for viewing, so nothing that edits is shown ---------- */
-.month-nav, .month-list { display: none; }
+.month-nav, .month-list, .phone-heading { display: none; }
 @media (max-width: 640px) {
   .planner { gap: 0.8rem; }
   .planner .card { padding: 0.9rem; }
@@ -767,13 +776,22 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
   .planner > .days-off { order: -1; }
   .planner > .planner-tiles { order: 1; }
   .planner-tiles > :first-child { display: none; }
+  .planner > .planner-tiles { display: block; padding: 0.35rem 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .planner-tiles > .card.stat:not(:first-child) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.1rem 1rem; padding: 0.55rem 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .planner-tiles > .card.stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
+  .planner-tiles .stat-label { font-size: 0.9rem; letter-spacing: normal; text-transform: none; color: var(--text); }
+  .planner-tiles .stat-value { font-size: 0.95rem; font-weight: 600; }
+  .planner-tiles .small { grid-column: 1 / -1; }
   .days-off { gap: 0.8rem; }
   .days-off > h2 { display: none; }
   .days-off-tools { display: contents; }
-  .days-off .days-off-balance { order: 1; }
+  .days-off :is(.calendar-key, .phone-heading, .days-off-balance) { order: 1; }
   .days-off .work-left { order: 2; }
-  .days-off .calendar-key { order: 3; }
-  .days-off .your-breaks { order: 4; }
+  .days-off .your-breaks { order: 3; }
+  /* The list under a month already names its colors, so only the year needs a legend, of what's on it. */
+  .days-off:has(.phone-month) .calendar-key, .legend-unused { display: none !important; }
+  .calendar-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem 0.8rem; }
+  .calendar-legend > * { padding: 0.1rem 0; text-align: left; }
   .calendar-legend button { border-color: transparent; background: none; color: inherit; }
   .calendar-legend button[aria-pressed="true"] { border-color: transparent; background: none; color: inherit; }
   .calendar-legend button:not(:has(i)) { display: none; }
@@ -798,10 +816,14 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
   .month-list i { width: 12px; height: 12px; border-radius: 2px; }
   .month-list li > :last-child { max-width: 9.5rem; text-align: right; }
 
-  .days-off-balance, .work-left { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1rem; }
-  .work-left .stat-value { font-size: 1.4rem; }
-  .break-table { font-size: 0.82rem; }
-  .break-table :is(th, td) { padding-left: 0.3rem; padding-right: 0.3rem; }
-  .break-table td:first-child { white-space: nowrap; }
-  .break-table :is(th, td):nth-child(4) { display: none; }
+  /* Numbers and breaks: rows like the month's list */
+  .phone-heading, .days-off .breaks-title { display: block; margin: 0.9rem 0 0; font-size: 0.72rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--primary-text); }
+  .days-off .breaks-title { margin-bottom: 0.8rem; }
+  .days-off-balance, .work-left { display: grid; gap: 0; }
+  .work-left { margin-top: -0.8rem; }
+  .days-off-balance > div, .work-left > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.55rem 0; border-top: 1px solid var(--border); }
+  .days-off :is(.days-off-balance, .work-left) .stat-label { font-size: 0.9rem; letter-spacing: normal; text-transform: none; color: var(--text); }
+  .days-off :is(.days-off-balance, .work-left) .stat-value { font-size: 0.95rem; font-weight: 600; }
+  .your-breaks .break-table { display: none; }
+  .break-list li { grid-template-columns: minmax(0, 1fr) auto; }
 }
