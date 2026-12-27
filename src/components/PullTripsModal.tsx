@@ -97,7 +97,7 @@ export function PullTripsModal({ trips, planner, actions, onClose }: { trips: Tr
         </form>
       ) : (
         <form className="form-grid" onSubmit={find}>
-          <p className="muted span-2">Draws trips from your travel budget as a green line on the calendar. They don't use PTO. Pull again if their dates change.</p>
+          <p className="muted span-2">Draws trips from your travel budget as a green box on the calendar. They don't use PTO. Pull again if their dates change.</p>
           {savedLogin === false && (
             <>
               <p className="muted small span-2">Use your travel.jascui.com login, not the one for this site.</p>
