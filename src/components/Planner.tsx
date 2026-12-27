@@ -97,8 +97,7 @@ export function Planner() {
     <div className="planner">
       <div className="planner-head">
         <div>
-          <span className="eyebrow">Planner</span>
-          <h1>Your year of trips</h1>
+          <h1>Planning</h1>
         </div>
         <div className="planner-head-actions">
           <div className="chips" role="group" aria-label="Year">
