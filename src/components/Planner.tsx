@@ -33,7 +33,7 @@ export function Planner() {
   // In December you're planning next year.
   const [year, setYear] = useState(() => Number(today().slice(0, 4)) + (today().slice(5, 7) === "12" ? 1 : 0));
   const [settings, setSettings] = useState(false);
-  const [editing, setEditing] = useState<Trip | "new" | null>(null);
+  const [editing, setEditing] = useState<Trip | null>(null);
   const [notes, setNotes] = useState<NoteList | "new" | null>(null);
   const [exporting, setExporting] = useState<Trip | null>(null);
   // Saves run one at a time, so quick clicks can't land out of order.
@@ -97,8 +97,7 @@ export function Planner() {
     <div className="planner">
       <div className="planner-head">
         <div>
-          <span className="eyebrow">Planner</span>
-          <h1>Your year of trips</h1>
+          <h1>Planning</h1>
         </div>
         <div className="planner-head-actions">
           <div className="chips" role="group" aria-label="Year">
@@ -111,8 +110,8 @@ export function Planner() {
           <button className="btn btn-secondary" onClick={() => setSettings(true)}>
             PTO & work days
           </button>
-          <button className="btn btn-primary" onClick={() => setEditing("new")}>
-            <Icon name="plus" size={14} /> Add a trip
+          <button className="btn btn-primary" onClick={() => setNotes("new")}>
+            <Icon name="plus" size={14} /> Add notes
           </button>
         </div>
       </div>
@@ -159,7 +158,7 @@ export function Planner() {
 
       {settings && <PlannerSettings year={year} planner={planner} actions={actions} onClose={() => setSettings(false)} />}
       {exporting && <ExportModal trip={exporting} asNew onDone={(done) => setTrips((list) => list && list.map((t) => (t.id === done.id ? { ...t, ...done } : t)))} onClose={() => setExporting(null)} />}
-      {editing && <PlannerTripModal trip={editing === "new" ? null : editing} year={year} planner={planner} actions={actions} onNotes={() => (setEditing(null), setNotes("new"))} onClose={() => setEditing(null)} />}
+      {editing && <PlannerTripModal trip={editing} planner={planner} actions={actions} onClose={() => setEditing(null)} />}
       {notes && <NoteListModal list={notes === "new" ? null : notes} planner={planner} actions={actions} onClose={() => setNotes(null)} />}
     </div>
   );

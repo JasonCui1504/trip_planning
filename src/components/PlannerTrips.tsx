@@ -38,7 +38,7 @@ export function PlannerTrips({ trips, planner, ledger, cal, actions, onEdit, onE
     <section className="card planner-trips">
       <h2>Trips</h2>
       <p className="muted small">Untick a trip to see the year without it. Click a workday to switch it between PTO, half a day, and working remotely.</p>
-      {!trips.length && <p className="muted empty">No trips this year yet. Add one, or pick dates to go home below.</p>}
+      {!trips.length && <p className="muted empty">No trips this year.</p>}
       <div className="planner-list">
         {trips.map((trip) => {
           const plan = planOf(trip);

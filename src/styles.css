@@ -694,8 +694,6 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
 
 /* Calendar entries, categories and notes */
 .cal-day.cal-filled { color: #0d1110; font-weight: 600; }
-.entry-list { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; list-style: none; margin: 0.5rem 0 0; padding: 0; }
-.entry-list li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .note-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .note-lists .calendar-head { margin: 0; }
 .note-list { border-top: 1px solid var(--border); padding-top: 0.7rem; }
@@ -729,4 +727,62 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
 @media (max-width: 640px) {
   .calendar-key { flex-direction: column; gap: 0.4rem; }
   .calendar-key > .link-btn { align-self: flex-end; }
+}
+
+/* ---------- Planner on a phone: for viewing, so nothing that edits is shown ---------- */
+.month-nav, .month-list { display: none; }
+@media (max-width: 640px) {
+  .planner { gap: 0.8rem; }
+  .planner .card { padding: 0.9rem; }
+  .planner-head { align-items: center; flex-wrap: nowrap; }
+  .planner-head h1 { font-size: 1.4rem; }
+
+  .planner-head-actions .btn, .planner .home-finder, .conflict-actions, .calendar-key > .link-btn, .block-range, .pto-source, .days-off-save, .days-off .tile-link,
+  .note-lists .btn, .note-lists .calendar-head + p, .note-dates .link-btn, .planner-trips > p.small, .planner-trip > input, .planner-trip-buttons, .planner-tip,
+  .planner-rewards :is(form, .icon-btn), .planner-rewards .card:not(:has(li)), .note-lists:not(:has(.note-list)) { display: none; }
+  .planner .day-chip, .cal-day, .calendar-legend, .planner-rewards :is(input, select) { pointer-events: none; }
+  .planner-trip { grid-template-columns: minmax(0, 1fr) auto; }
+
+  /* The calendar, what's in the month, then the numbers */
+  .planner > .planner-head { order: -2; }
+  .planner > .days-off { order: -1; }
+  .planner > .planner-tiles { order: 1; }
+  .planner-tiles > :first-child { display: none; }
+  .days-off { gap: 0.8rem; }
+  .days-off > h2 { display: none; }
+  .days-off-tools { display: contents; }
+  .days-off .days-off-balance { order: 1; }
+  .days-off .work-left { order: 2; }
+  .days-off .calendar-key { order: 3; }
+  .days-off .your-breaks { order: 4; }
+  .calendar-legend button { border-color: transparent; background: none; color: inherit; }
+  .calendar-legend button[aria-pressed="true"] { border-color: transparent; background: none; color: inherit; }
+  .calendar-legend button:not(:has(i)) { display: none; }
+
+  .month-nav { display: grid; grid-template-columns: 44px 1fr 44px auto; align-items: center; gap: 0.3rem; }
+  .month-nav strong { text-align: center; font-weight: 500; font-size: 1.05rem; }
+  .month-nav .icon-btn { display: grid; place-items: center; height: 44px; }
+  .month-nav .icon-btn:disabled { opacity: 0.3; }
+  .month-nav .chip { min-height: 40px; }
+  .phone-month { display: block; touch-action: pan-y; }
+  .phone-month .cal-month:not(.current), .phone-month h3 { display: none; }
+  .phone-month .cal-days { gap: 4px; }
+  .phone-month .cal-day { height: 44px; font-size: 0.95rem; border-radius: 6px; }
+  .phone-month .cal-weekday { font-size: 0.75rem; padding-bottom: 0.2rem; }
+  .phone-year { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem 0.8rem; }
+  .phone-year .cal-day { height: 15px; font-size: 0; }
+  .phone-year .cal-weekday { display: none; }
+  .phone-year .cal-days { gap: 1px; }
+
+  .month-list { display: grid; list-style: none; margin: 0; padding: 0; }
+  .month-list li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; padding: 0.55rem 0; border-top: 1px solid var(--border); font-size: 0.9rem; }
+  .month-list i { width: 12px; height: 12px; border-radius: 2px; }
+  .month-list li > :last-child { max-width: 9.5rem; text-align: right; }
+
+  .days-off-balance, .work-left { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1rem; }
+  .work-left .stat-value { font-size: 1.4rem; }
+  .break-table { font-size: 0.82rem; }
+  .break-table :is(th, td) { padding-left: 0.3rem; padding-right: 0.3rem; }
+  .break-table td:first-child { white-space: nowrap; }
+  .break-table :is(th, td):nth-child(4) { display: none; }
 }
