@@ -540,7 +540,7 @@ img.thumb { object-fit: cover; border: 1px solid var(--border); }
 .planner > section { min-width: 0; }
 .planner-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
 .planner-head-actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
-.planner-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; }
+.planner-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .planner-tiles .stat { gap: 0.2rem; }
 .planner-tiles .stat-value { font-size: 1.6rem; }
 .tile-link { text-align: left; font-size: 1.1rem; padding: 0.35rem 0; }

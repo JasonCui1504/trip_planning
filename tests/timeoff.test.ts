@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calendarMarks, earnedPto, ptoAvailable, DEFAULT_PLAN, DEFAULT_PLANNER, planVisits, ptoCost, ptoLedger, ptoShortfall, sickLedger, spareBy, tripDays, workCalendar } from "../shared/planner.ts";
-import { bestYear, breaksIn, longestBreaks, type BreakSearch } from "../shared/timeoff.ts";
+import { bestYear, breaksIn, longestBreaks, workLeft, type BreakSearch } from "../shared/timeoff.ts";
 import type { Planner, Trip } from "../shared/types.ts";
 import { withCompanions } from "../server/sharing.ts";
 import { validatePlanner } from "../server/validate.ts";
@@ -184,5 +184,34 @@ describe("earned PTO", () => {
   it("checks it before saving", () => {
     expect(validatePlanner({ earnedPto: earned }, DEFAULT_PLANNER).earnedPto).toEqual(earned);
     expect(() => validatePlanner({ earnedPto: { 2027: { perMonth: -1 } } }, DEFAULT_PLANNER)).toThrow();
+  });
+});
+
+describe("work days left", () => {
+  const quit = { id: "q", categoryId: "quitting", name: "Quit", start: "2027-06-11", end: "2027-06-11", uses: "none" as const };
+  // Monday May 31 (Memorial Day) to Friday June 11; Mondays and Fridays are from home.
+  const left = (patch: Partial<Planner> = {}, trips: Trip[] = []) => workLeft(make({ entries: [quit], ...patch }).planner, trips, "2027-05-31", 2027);
+
+  it("counts to the next quitting date without weekends and holidays", () => {
+    expect(left()).toEqual({ inPerson: 6, total: 9, until: "2027-06-11", quitting: true });
+    expect(left({ entries: [quit, { ...quit, id: "old", start: "2027-05-01", end: "2027-05-01" }] }).total).toBe(9);
+    expect(left({ entries: [] })).toMatchObject({ until: "2027-12-31", quitting: false });
+  });
+
+  it("leaves out PTO and sick days, and half of a half day", () => {
+    const sick = { id: "s", categoryId: "medical", name: "Surgery", start: "2027-06-10", end: "2027-06-11", uses: "sick" as const };
+    expect(left({ entries: [quit, sick], daysOff: { "2027-06-01": "pto", "2027-06-02": "half", "2027-06-03": "half-sick" } })).toMatchObject({ inPerson: 3, total: 5 });
+  });
+
+  it("counts remote work on a trip as work, but not in person", () => {
+    const plan = { ...DEFAULT_PLAN, leaveAfterWork: true, days: { "2027-06-09": "work" as const } };
+    // In the office Tuesday, remote Wednesday, PTO Thursday.
+    expect(left({}, [trip("2027-06-08", "2027-06-10", { plan })])).toMatchObject({ inPerson: 4, total: 8 });
+    expect(left({}, [trip("2027-06-08", "2027-06-10", { plan: { ...plan, include: false } })]).total).toBe(9);
+  });
+
+  it("counts across the new year", () => {
+    // Monday to Thursday, then New Year's Day off, then Monday and Tuesday.
+    expect(workLeft(make({ entries: [{ ...quit, start: "2027-01-05" }] }).planner, [], "2026-12-28", 2026)).toMatchObject({ inPerson: 4, total: 6 });
   });
 });
