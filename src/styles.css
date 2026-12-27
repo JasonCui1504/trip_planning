@@ -587,11 +587,15 @@ button.day-chip:hover, button.day-chip:focus-visible { outline: 2px solid var(--
 .cal-weekend { background: rgb(176 200 184 / 11%); }
 .cal-wfh { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
 .cal-holiday { box-shadow: inset 0 0 0 1.5px var(--text); }
-/* Travel budget trips: one line through every day, across the gaps. The dark edge keeps it readable on filled days. */
+/* Travel budget trips: one box around each week's days, across the gaps. */
 .cal-pulled { position: relative; }
-.cal-pulled::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--trip-line); box-shadow: 0 -1px 0 var(--surface); pointer-events: none; }
-.cal-pulled-on::after { right: calc(-1 * var(--cal-gap)); }
-.calendar-legend i.cal-line { height: 4px; border-radius: 0; background: var(--trip-line); }
+.cal-pulled::after { content: ""; position: absolute; inset: 0; border: solid var(--trip-line); border-width: 2px 2px 2px 0; border-radius: 0 3px 3px 0; pointer-events: none; }
+.cal-pulled-start::after { border-left-width: 2px; border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.cal-pulled-on::after { right: calc(-1 * var(--cal-gap)); border-right-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+/* A paid holiday's own outline goes inside the box. */
+.cal-pulled.cal-holiday { box-shadow: none; }
+.cal-pulled.cal-holiday::before { content: ""; position: absolute; inset: 3px; border: 1.5px solid var(--text); border-radius: 2px; pointer-events: none; }
+.cal-line { border: 2px solid var(--trip-line); }
 .pull-list { display: grid; gap: 0.7rem; max-height: 50vh; overflow-y: auto; }
 .pull-list .check-row > span { display: grid; }
 .cal-today { text-decoration: underline; text-underline-offset: 3px; }

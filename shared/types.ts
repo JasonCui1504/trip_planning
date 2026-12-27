@@ -480,7 +480,7 @@ export interface Planner {
   categories: CalendarCategory[];
   entries: CalendarEntry[];
   noteLists: NoteList[];
-  /** Travel budget trips drawn on the calendar as a line. They use no PTO, and only change when pulled again. */
+  /** Travel budget trips drawn on the calendar as a box. They use no PTO, and only change when pulled again. */
   pulledTrips: PulledTrip[];
   programs: PointsProgram[];
   credits: CardCredit[];

@@ -281,7 +281,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
                     const colors = [...new Set(extra.filter((x) => x.categoryId !== "wfh").map((x) => colorOf(planner, x.categoryId)))];
                     const props = {
                       style: { ...(i === 0 && { gridColumnStart: weekday(date) + 1 }), ...(colors.length > 0 && { background: split([...(state && !home ? STATE_COLORS[state] : []), ...colors]) }) },
-                      className: ["cal-day", home ? "cal-wfh" : state && state !== "off" ? `day-${state}` : `cal-${type}`, colors.length > 0 && "cal-filled", holiday && "cal-holiday", date === now && "cal-today", pulled.length > 0 && "cal-pulled", pulled.some((t) => date < t.end) && date < last && weekday(date) < 6 && "cal-pulled-on"].filter(Boolean).join(" "),
+                      className: ["cal-day", home ? "cal-wfh" : state && state !== "off" ? `day-${state}` : `cal-${type}`, colors.length > 0 && "cal-filled", holiday && "cal-holiday", date === now && "cal-today", pulled.length > 0 && "cal-pulled", (pulled.some((t) => date === t.start) || (pulled.length > 0 && (date === first || weekday(date) === 0))) && "cal-pulled-start", pulled.some((t) => date < t.end) && date < last && weekday(date) < 6 && "cal-pulled-on"].filter(Boolean).join(" "),
                       title: label,
                     };
                     return category || canMark(date, brush) ? (
@@ -377,7 +377,7 @@ function MonthList({ month, hidden, planner, trips, cal }: { month: string; hidd
     ...planner.entries.filter((e) => inMonth(e.start, e.end)).map((e) => ({ key: e.id, start: e.start, dates: datesLabel(e.start, e.end), name: e.name, background: e.categoryId === "wfh" ? undefined : colorOf(planner, e.categoryId), className: e.categoryId === "wfh" ? "cal-wfh" : undefined })),
     ...planner.noteLists.flatMap((l) => l.notes.filter((n) => n.start && inMonth(n.start, n.end ?? n.start)).map((n) => ({ key: n.id, start: n.start!, dates: datesLabel(n.start!, n.end ?? n.start!), name: n.text ? `${l.name}: ${n.text}` : l.name, background: colorOf(planner, l.categoryId) }))),
     ...trips.filter((t) => planOf(t).include && inMonth(t.startDate, t.endDate)).map((t) => ({ key: t.id, start: t.startDate, dates: datesLabel(t.startDate, t.endDate), name: t.name, background: "var(--muted)" })),
-    ...planner.pulledTrips.filter((t) => inMonth(t.start, t.end)).map((t) => ({ key: `pulled-${t.id}`, start: t.start, dates: datesLabel(t.start, t.end), name: t.name, background: "linear-gradient(var(--trip-line), var(--trip-line)) center / 100% 4px no-repeat" })),
+    ...planner.pulledTrips.filter((t) => inMonth(t.start, t.end)).map((t) => ({ key: `pulled-${t.id}`, start: t.start, dates: datesLabel(t.start, t.end), name: t.name, background: undefined, className: "cal-line" })),
     ...[...cal.holidays].filter(([d, name]) => d.startsWith(month) && !named.has(name)).map(([d, name]) => ({ key: d, start: d, dates: longDate(d), name, background: undefined, className: "cal-holiday" })),
     ...marked,
   ].sort((a, b) => a.start.localeCompare(b.start));
