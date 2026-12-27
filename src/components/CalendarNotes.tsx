@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { CATEGORY_COLORS, type CalendarCategory, type CalendarEntry, type CategoryColor, type NoteList, type Planner, type PlannerNote } from "../../shared/types.ts";
-import { addDays } from "../../shared/planner.ts";
+import { CATEGORY_COLORS, type CalendarCategory, type CalendarEntry, type CategoryColor, type EntryUse, type NoteList, type Planner, type PlannerNote } from "../../shared/types.ts";
+import { addDays, defaultUse, entryUses } from "../../shared/planner.ts";
 import { dateRange, longDate } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { Modal } from "./Modal.tsx";
@@ -50,7 +50,7 @@ function CategorySelect({ planner, value, onChange }: { planner: Planner; value:
 /** A holiday, quitting date or anything else marked on the calendar. */
 export function EntryModal({ entry, planner, actions, onClose }: { entry: CalendarEntry; planner: Planner; actions: PlannerActions; onClose: () => void }) {
   const isNew = !planner.entries.some((e) => e.id === entry.id);
-  const [form, setForm] = useState(entry);
+  const [form, setForm] = useState({ ...entry, uses: entryUses(entry) });
   const { error, busy, save } = useSave(onClose);
   const others = planner.entries.filter((e) => e.id !== entry.id);
   const category = planner.categories.find((c) => c.id === form.categoryId);
@@ -63,7 +63,7 @@ export function EntryModal({ entry, planner, actions, onClose }: { entry: Calend
   return (
     <Modal title={isNew ? "Add to the calendar" : "Edit calendar entry"} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <CategorySelect planner={planner} value={form.categoryId} onChange={(categoryId) => setForm({ ...form, categoryId, ...(isNew && { dayOff: categoryId === "holiday" }) })} />
+        <CategorySelect planner={planner} value={form.categoryId} onChange={(categoryId) => setForm({ ...form, categoryId, ...(isNew && { uses: defaultUse(categoryId) }) })} />
         <label>
           Name
           <input value={form.name} placeholder={category?.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
@@ -76,10 +76,16 @@ export function EntryModal({ entry, planner, actions, onClose }: { entry: Calend
           Last day
           <input type="date" value={form.end} min={form.start} max={form.start && addDays(form.start, MAX_DAYS - 1)} onChange={(e) => setForm({ ...form, end: e.target.value })} required />
         </label>
-        <label className="check-row span-2">
-          <input type="checkbox" checked={form.dayOff} onChange={(e) => setForm({ ...form, dayOff: e.target.checked })} />
-          I don't work then, and it doesn't use PTO
+        <label className="span-2">
+          Workdays in it
+          <select value={form.uses} onChange={(e) => setForm({ ...form, uses: e.target.value as EntryUse })}>
+            <option value="sick">Use sick days</option>
+            <option value="pto">Use PTO</option>
+            <option value="off">Are paid days off (use nothing)</option>
+            <option value="none">Don't change (just a marker)</option>
+          </select>
         </label>
+        {form.uses !== "none" && <p className="muted small span-2">Weekends and paid holidays aren't counted.</p>}
         {error && <p className="error span-2">{error}</p>}
         <div className="form-actions span-2">
           {!isNew && (

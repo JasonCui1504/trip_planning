@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { CalendarEntry, DayMark, NoteList, Planner, Trip } from "../../shared/types.ts";
-import { addDays, calendarMarks, eachDay, isWorkday, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
+import { addDays, calendarMarks, defaultUse, eachDay, entryDays, entryUses, isWorkday, ptoLedger, sickLedger, spareBy, weekday, workCalendar } from "../../shared/planner.ts";
 import { bestYear, breaksIn, longestBreaks, tripDates, type Break, type BreakOption, type OffMode } from "../../shared/timeoff.ts";
 import { dateRange, longDate, shortDate, today } from "../format.ts";
 import { Icon } from "../icons.tsx";
@@ -45,7 +45,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
   const category = planner.categories.find((c) => c.id === categoryId);
   const entries = planner.entries.filter((e) => e.start <= `${year}-12-31` && e.end >= `${year}-01-01`).sort((a, b) => a.start.localeCompare(b.start));
   const extras = useMemo(() => calendarMarks(planner), [planner]);
-  const addEntry = (start: string, end: string) => category && setEntry({ id: crypto.randomUUID(), categoryId: category.id, name: "", start, end, dayOff: category.id === "holiday" });
+  const addEntry = (start: string, end: string) => category && setEntry({ id: crypto.randomUUID(), categoryId: category.id, name: "", start, end, uses: defaultUse(category.id) });
 
   /** Trips set their own PTO, so only sick days can go on top of one. */
   const canMark = (date: string, with_: Brush) => isWorkday(cal, date) && (!onTrip.has(date) || isSick(with_) || marks[date] !== undefined);
@@ -63,13 +63,16 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
       const existing = planner.entries.find((e) => e.categoryId === category.id && e.start <= date && e.end >= date);
       return existing ? setEntry(existing) : addEntry(date, date);
     }
+    // A day off that comes from an entry is changed on the entry.
+    const from = !marks[date] && (brush === "clear" || brush === cal.marks[date]) && planner.entries.find((e) => entryUses(e) === cal.marks[date] && entryDays(e).includes(date));
+    if (from) return setEntry(from);
     const clear = marks[date] === brush || (onTrip.has(date) && !isSick(brush));
     paint([date], clear ? "clear" : brush);
   };
   const block = (e: FormEvent) => {
     e.preventDefault();
     if (category) return addEntry(range.from, range.to);
-    const dates = eachDay(range.from, range.to).filter((d) => canMark(d, brush) && (brush !== "clear" || marks[d]) && (isSick(brush) || brush === "clear" || !onTrip.has(d)));
+    const dates = eachDay(range.from, range.to).filter((d) => canMark(d, brush) && (marks[d] || cal.marks[d] !== brush) && (brush !== "clear" || marks[d]) && (isSick(brush) || brush === "clear" || !onTrip.has(d)));
     paint(dates, brush);
     setMessage(brush === "clear" ? `Cleared ${plural(dates.length, "day")}.` : `Marked ${plural(dates.length, "workday")} as ${{ pto: "PTO", half: "half PTO", sick: "sick", "half-sick": "half sick" }[brush]}.`);
   };
@@ -129,6 +132,13 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
         )}
       </div>
     );
+  };
+  const usesLabel = (e: CalendarEntry) => {
+    const uses = entryUses(e);
+    if (uses === "none") return "";
+    if (uses === "off") return ", no work";
+    const n = entryDays(e).filter((d) => isWorkday(cal, d) && cal.marks[d] === uses).length;
+    return `, ${plural(n, uses === "sick" ? "sick day" : "PTO day")}`;
   };
   const longest = breaks.reduce<Break | undefined>((best, b) => (!best || b.days > best.days ? b : best), undefined);
   const now = today();
@@ -221,7 +231,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
                     const on = onTrip.get(date) ?? [];
                     const type = cal.type(date);
                     const holiday = cal.holidays.get(date);
-                    const mark = isWorkday(cal, date) && !on.length ? marks[date] : undefined;
+                    const mark = isWorkday(cal, date) && !on.length ? cal.marks[date] : undefined;
                     const extra = extras.get(date) ?? [];
                     const what = [holiday, mark && MARK_LABEL[mark], ...on.map(({ trip, day }) => `${trip.name} (${STATE_LABEL[day.state]})`), !on.length && !mark && type === "wfh" && "Work-from-home day", ...extra.map((x) => x.label !== holiday && x.label)].filter(Boolean).join(", ");
                     const label = `${longDate(date)}${what ? `: ${what}` : ""}`;
@@ -267,7 +277,7 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
                   </button>
                   <span className="muted small">
                     {datesLabel(e.start, e.end)}
-                    {e.dayOff && ", no work"}
+                    {usesLabel(e)}
                   </span>
                 </li>
               ))}

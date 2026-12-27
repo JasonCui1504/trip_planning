@@ -414,9 +414,13 @@ export interface CalendarEntry {
   /** Both included; the same date for one day. */
   start: string;
   end: string;
-  /** Not a working day, and no PTO needed. */
-  dayOff: boolean;
+  /** What its workdays use. Read it with entryUses: entries from before this existed only have `dayOff`. */
+  uses?: EntryUse;
+  dayOff?: boolean;
 }
+
+/** "none" = only a marker; "off" = a paid day off that uses nothing; or sick days or PTO. */
+export type EntryUse = "none" | "off" | "sick" | "pto";
 
 export interface PlannerNote {
   id: string;
