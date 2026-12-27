@@ -5,7 +5,10 @@ import { dateRange, today } from "../format.ts";
 import { Modal } from "./Modal.tsx";
 import type { PlannerActions } from "./Planner.tsx";
 
-/** Pick trips from the travel budget to draw on the calendar. A login typed here is used once. */
+/**
+ * Pick trips from the travel budget to draw on the calendar. A login typed here is used once.
+ * Its fields opt out of autofill: the browser would put in this site's password, not the travel budget's.
+ */
 export function PullTripsModal({ trips, planner, actions, onClose }: { trips: Trip[]; planner: Planner; actions: PlannerActions; onClose: () => void }) {
   const [savedLogin, setSavedLogin] = useState<boolean | null>(null);
   const [username, setUsername] = useState("");
@@ -36,7 +39,11 @@ export function PullTripsModal({ trips, planner, actions, onClose }: { trips: Tr
   const find = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const list = await api.travelBudgetTrips(username ? { username, password } : {});
+      const list = await api.travelBudgetTrips(savedLogin ? {} : { username, password }).catch((err: Error) => {
+        // The login saved on the server may be out of date, so let them type one.
+        if (savedLogin) setSavedLogin(false);
+        throw savedLogin ? new Error(`${err.message}. That was the login saved on the server; you can type yours instead.`) : err;
+      });
       const before = new Set(planner.pulledTrips.map((t) => t.id));
       setPicked(new Set(list.filter((t) => (before.size ? before.has(t.id) : t.end >= today() && !exported.has(t.id))).map((t) => t.id)));
       setFound(list);
@@ -93,13 +100,14 @@ export function PullTripsModal({ trips, planner, actions, onClose }: { trips: Tr
           <p className="muted span-2">Draws trips from your travel budget as a green line on the calendar. They don't use PTO. Pull again if their dates change.</p>
           {savedLogin === false && (
             <>
+              <p className="muted small span-2">Use your travel.jascui.com login, not the one for this site.</p>
               <label>
                 Travel budget username
-                <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+                <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" autoCapitalize="none" required />
               </label>
               <label>
-                Password
-                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                Travel budget password
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
               </label>
             </>
           )}

@@ -106,11 +106,11 @@ export function ExportModal({ trip, plan: initialPlan = "", asNew = false, onDon
           {info?.savedLogin && <p className="small muted span-2">A travel budget login is saved on the server. Leave these blank to use it.</p>}
           <label>
             Travel budget username
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required={!info?.savedLogin} />
+            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" autoCapitalize="none" required={!info?.savedLogin} />
           </label>
           <label>
-            Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required={!info?.savedLogin || Boolean(username)} />
+            Travel budget password
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required={!info?.savedLogin || Boolean(username)} />
           </label>
           {error && <p className="error span-2">{error}</p>}
           <div className="form-actions span-2">
