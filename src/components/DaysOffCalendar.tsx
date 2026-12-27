@@ -55,7 +55,6 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
   }, [planner, marks, trips, year, mode]);
 
   const category = planner.categories.find((c) => c.id === categoryId);
-  const entries = planner.entries.filter((e) => e.start <= `${year}-12-31` && e.end >= `${year}-01-01`).sort((a, b) => a.start.localeCompare(b.start));
   const extras = useMemo(() => calendarMarks(planner), [planner]);
   const addEntry = (start: string, end: string) => category && setEntry({ id: crypto.randomUUID(), categoryId: category.id, name: "", start, end, uses: defaultUse(category.id) });
 
@@ -142,13 +141,6 @@ export function DaysOffCalendar({ year, trips, planner, actions, onSettings, onN
         )}
       </div>
     );
-  };
-  const usesLabel = (e: CalendarEntry) => {
-    const uses = entryUses(e);
-    if (uses === "none") return "";
-    if (uses === "off") return ", no work";
-    const n = entryDays(e).filter((d) => isWorkday(cal, d) && cal.marks[d] === uses).length;
-    return `, ${plural(n, uses === "sick" ? "sick day" : "PTO day")}`;
   };
   const longest = breaks.reduce<Break | undefined>((best, b) => (!best || b.days > best.days ? b : best), undefined);
   const now = today();
@@ -274,26 +266,6 @@ return category || canMark(date, brush) ? (
             );
           })}
         </div>
-
-        {entries.length > 0 && (
-          <div>
-            <h3 className="breaks-title">On the calendar</h3>
-            <ul className="entry-list">
-              {entries.map((e) => (
-                <li key={e.id}>
-                  <CategoryDot color={colorOf(planner, e.categoryId)} />
-                  <button className="link-btn" onClick={() => setEntry(e)}>
-                    {e.name}
-                  </button>
-                  <span className="muted small">
-                    {datesLabel(e.start, e.end)}
-                    {usesLabel(e)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
 
         {breaks.length > 0 && (
           <>

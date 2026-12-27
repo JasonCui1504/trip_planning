@@ -694,8 +694,6 @@ button.cal-day:hover, button.cal-day:focus-visible { outline: 2px solid var(--te
 
 /* Calendar entries, categories and notes */
 .cal-day.cal-filled { color: #0d1110; font-weight: 600; }
-.entry-list { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; list-style: none; margin: 0.5rem 0 0; padding: 0; }
-.entry-list li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .note-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .note-lists .calendar-head { margin: 0; }
 .note-list { border-top: 1px solid var(--border); padding-top: 0.7rem; }
