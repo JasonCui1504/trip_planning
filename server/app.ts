@@ -32,6 +32,7 @@ import { checkCell, pruneCells, validateGrid, withDates } from "./grids.ts";
 import { checkConnections, serpApiAccount } from "./providers/check.ts";
 import { exportAsNew, exportTrip, TravelBudgetError, travelBudgetBase, type TravelBudgetOptions } from "./travelBudget.ts";
 import { DEFAULT_PLANNER } from "../shared/planner.ts";
+import { yearView } from "../shared/yearView.ts";
 import { isValidDate } from "./dates.ts";
 import { searchValidators, validatePlan, validatePlanner, validateTripInput, ValidationError } from "./validate.ts";
 
@@ -362,6 +363,15 @@ export function createApp({ store, registry, maps, edit, auth = createAuth({}), 
   app.patch("/api/planner", async (req, res) => {
     const { id } = userOf(res);
     res.json(await store.withLock(`planner:${id}`, async () => store.savePlanner(id, validatePlanner(req.body ?? {}, { ...DEFAULT_PLANNER, ...(await store.getPlanner(id)) }))));
+  });
+
+  // The year worked out, for the tasks app's Planner view. Read-only, and only ever the signed-in person's own.
+  app.get("/api/planner/year/:year", async (req, res) => {
+    const year = Number(req.params.year);
+    if (!/^20\d\d$/.test(req.params.year)) throw new ValidationError(`"year" must be like 2027`);
+    const { id } = userOf(res);
+    const [all, planner] = await Promise.all([store.list(), store.getPlanner(id)]);
+    res.json(yearView({ ...DEFAULT_PLANNER, ...planner }, all.filter((t) => canSee(t, id)).map((t) => tripFor(t, id)), year, today()));
   });
 
   // ----- Trips -----
