@@ -25,6 +25,7 @@ describe("the year for the tasks app", () => {
     entries: [
       { id: "a", categoryId: "medical", name: "Checkup", start: "2027-04-06", end: "2027-04-06", uses: "sick" },
       { id: "b", categoryId: "holiday", name: "Company day", start: "2027-08-04", end: "2027-08-04", uses: "off" },
+      { id: "c", categoryId: "flights", name: "BOS to GRU", start: "2027-03-02", end: "2027-03-02", uses: "none" },
     ],
     credits: [
       { id: "old", name: "Expired", amount: 50, expires: "2026-12-31", used: false },
@@ -42,9 +43,11 @@ describe("the year for the tasks app", () => {
   });
 
   it("describes each day that has something on it", () => {
-    expect(day("2027-03-02")).toMatchObject({ state: "pto", label: "PTO" });
+    expect(day("2027-03-02")).toMatchObject({ state: "pto", label: "PTO, BOS to GRU", bars: ["#f97316"], boxes: ["#f97316"] });
     expect(day("2027-03-06")).toBeUndefined();
     expect(day("2027-04-06")).toMatchObject({ state: "sick", label: "Sick day, Checkup", bars: ["#ec7fb4"] });
+    expect(day("2027-04-06")!.boxes).toBeUndefined();
+    expect(v.categories.filter((c) => c.box).map((c) => c.name)).toEqual(["Flights"]);
     expect(day("2027-06-08")).toMatchObject({ state: "pto", label: "June (PTO)" });
     expect(day("2027-08-04")).toMatchObject({ holiday: "Company day", label: "Company day" });
     expect(day("2027-09-14")).toBeUndefined(); // unticked trip

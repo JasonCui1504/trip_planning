@@ -28,6 +28,8 @@ export interface YearDay {
   label: string;
   /** Colors of the categories with an entry or note that day. */
   bars: string[];
+  /** The ones in `bars` to draw as an outline around the day instead of filling it. */
+  boxes?: string[];
 }
 
 export interface YearView {
@@ -40,7 +42,8 @@ export interface YearView {
   /** Only days with something on them; the rest are plain workdays and weekends. */
   days: YearDay[];
   holidays: { date: string; name: string }[];
-  categories: { name: string; color: string }[];
+  /** `box`: drawn as an outline. */
+  categories: { name: string; color: string; box?: boolean }[];
   /** `included` is false for a trip unticked in the Planner. */
   trips: { id: string; name: string; startDate: string; endDate: string; included: boolean; pto: number; left?: number; status: string }[];
   entries: { id: string; name: string; category: string; color: string; start: string; end: string; uses: EntryUse }[];
@@ -74,7 +77,8 @@ export function yearView(planner: Planner, trips: Trip[], year: number, today: s
       wfh && "Work-from-home day",
       ...extra.map((x) => x.label !== holiday && x.label),
     ];
-    return [{ date, state, holiday, wfh: wfh || undefined, label: words.filter(Boolean).join(", "), bars: [...new Set(extra.filter((x) => x.categoryId !== "wfh").map((x) => color(x.categoryId)))] }];
+    const boxed = extra.some((x) => x.categoryId === "flights");
+    return [{ date, state, holiday, wfh: wfh || undefined, label: words.filter(Boolean).join(", "), bars: [...new Set(extra.filter((x) => x.categoryId !== "wfh").map((x) => color(x.categoryId)))], boxes: boxed ? [color("flights")] : undefined }];
   });
 
   return {
@@ -88,7 +92,7 @@ export function yearView(planner: Planner, trips: Trip[], year: number, today: s
     ],
     days,
     holidays: [...cal.holidays].filter(([date]) => date >= first && date <= last).map(([date, name]) => ({ date, name })).sort((a, b) => a.date.localeCompare(b.date)),
-    categories: planner.categories.map((c) => ({ name: c.name, color: CATEGORY_COLORS[c.color] })),
+    categories: planner.categories.map((c) => ({ name: c.name, color: CATEGORY_COLORS[c.color], box: c.id === "flights" || undefined })),
     trips: inYear.map((t) => ({
       id: t.id, name: t.name, startDate: t.startDate, endDate: t.endDate, included: planOf(t).include,
       pto: ptoCost(tripDays(t, cal)), left: ledger.rows.find((r) => r.trip.id === t.id)?.left, status: bookingStatus(t).label,
